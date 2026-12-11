@@ -1,5 +1,7 @@
 # B4-1 환경 복구 자동화 (작업 14)
 
+> **현재 상태(2026-11-18 기준):** 제공 Agent는 확보 후 수동 실행으로 검증했습니다(작업 17·18). `check`의 `agent` 단계 `[PEND]`는 복구 시 수동 배치 항목임을 알리는 안내입니다. §2의 `verify --wait-cron 240`은 `trigger=cron`이 들어간 줄의 증가량을 세므로 새 공식 형식의 예약 실행을 집계하지 못합니다. 이 판단은 소스 기준입니다. 현재 복구 절차와 cron 확인 방법은 README §5.2를 따릅니다. 아래의 "PENDING: 제공 Agent 필요"·`--wait-cron` 서술은 작업 14 당시 기록입니다. [Agent 실행 기록](b4-1-agent-runtime.md) · [README §5.2](../README.md#52-복구-절차)
+
 > **작업 19 현황(최신):** `agent-admin`은 `/etc/sudoers.d/90-b4-agent-admin-ufw-status`(root:root 0440)로 **정확히 `/usr/sbin/ufw status`만** 비밀번호 없이(`sudo -n`) 실행할 수 있고, `monitor.sh`는 UFW 활성 `OK` / 비활성 `WARNING`(exit 영향 없음) / 권한 거부 `UNKNOWN`을 구분합니다. 이 문서의 "sudo 없음 / UFW UNKNOWN / UFW 비활성 PENDING" 서술은 당시 기록이며 [monitor 기록 작업 19](b4-1-monitor.md#작업-19-ufw-상태-점검과-최소-권한)가 우선합니다. `agent-dev`·`agent-test`는 여전히 sudo 없음.
 
 

@@ -13,7 +13,7 @@
 |---|---|
 | **PASS** | 이 저장소에 기록된 실측(명령·출력)으로 확인됨 |
 | **PENDING** | 시간·외부 요인으로 아직 확인할 수 없음. 완료로 간주하지 않음 |
-| **CAPTURE PENDING** | 제출용 화면 캡처가 아직 없음(§4) |
+| **CAPTURE PENDING** | 제출용 화면 캡처가 아직 없음(§4). 2026-11-18 이후 이 표기에 해당하는 항목은 없음 |
 
 ## 1. 한눈에 보기
 
@@ -34,7 +34,7 @@
 | 13 | agent-admin crontab 매분 실행, 로그 자동 증가 | **PASS** | §2.11 |
 | + | 환경 복구 자동화 (`bootstrap-orbstack.sh`) | **PASS** | §2.12 |
 
-필수 13개 항목은 모두 PASS입니다. 항목 12의 `logrotate.timer`는 설정 설치 후 2026-11-14 00:00:01 KST에 실제 실행·성공했고(§2.10), 본환경 로그는 임계값(9 MiB)에 한참 못 미쳐 순환되지 않았습니다(정상). **제출용 화면 캡처는 아직 찍지 않았습니다**(§4, Owner 작업). 보너스 과제(`report.sh`, 7일 압축/30일 삭제)는 착수하지 않았습니다.
+필수 13개 항목은 모두 PASS입니다. 항목 12의 `logrotate.timer`는 설정 설치 후 2026-11-14 00:00:01 KST에 실제 실행·성공했고(§2.10), 본환경 로그는 임계값(9 MiB)에 한참 못 미쳐 순환되지 않았습니다(정상). 제출용 화면 캡처 S1~S10은 2026-11-14~18에 Owner가 촬영해 모두 등록했습니다(PNG 20장, §4). 보너스 과제(`report.sh`, 7일 압축/30일 삭제)는 착수하지 않았습니다.
 
 실측 원본: [evidence/task22-closeout-regression.txt](evidence/task22-closeout-regression.txt)(최종 마감 회귀, 2026-11-14 09:40 KST, 문서 §2 결과는 이 값 기준)와 [evidence/task21-b4-lab-regression.txt](evidence/task21-b4-lab-regression.txt)(2026-11-13). 아래 "결과"는 별도 표기가 없으면 이 파일의 값입니다.
 
@@ -134,7 +134,7 @@
 | 명령 | `B tail -5 /var/log/agent-app/monitor.log` / 형식 검증: `B grep -cE '^\[[0-9-]{10} [0-9:]{8}\] PID:([0-9]+\|N/A) CPU:[0-9.]+% MEM:[0-9.]+% DISK_USED:[0-9.]+%$' /var/log/agent-app/monitor.log` |
 | 결과 | `[2026-11-13 21:23:02] PID:N/A CPU:0.5% MEM:4.7% DISK_USED:0.4%` 형태(Agent 실행 중에는 `PID:48272`). 동시 실행 20회 → 20줄 모두 유효, 쓰기 실패 시 `ERROR LOG`·exit 2 |
 | **참고(혼재)** | 작업 17 이전에 쌓인 **상세 형식 줄(실행당 10줄, 2,280줄)** 은 삭제·변환하지 않고 같은 파일에 남아 있습니다. 새 기록은 공식 형식만 추가됩니다. 따라서 파일 전체를 형식 검사하면 과거 줄이 불일치로 나옵니다(형식 검증은 최근 줄 기준으로 하세요) |
-| 증빙 위치 | 회귀 파일 `## cron + official log`, [b4-1-monitor.md 작업 18](b4-1-monitor.md#작업-18-공식-로그-형식agent-정상-모니터링) |
+| 증빙 위치 | [11월 13일 회귀](evidence/task21-b4-lab-regression.txt) `## cron + official log`, [b4-1-monitor.md 작업 18](b4-1-monitor.md#작업-18-공식-로그-형식agent-정상-모니터링) |
 
 ### 2.10 로그 순환 최대 10MB / 10개 — PASS
 
@@ -142,8 +142,8 @@
 |---|---|
 | 요구사항 | 로그 최대 10MB, 최대 10개 파일 |
 | 적용값 | `/etc/logrotate.d/agent-app`(`root:root 0644`, [config/etc-logrotate.d-agent-app](../config/etc-logrotate.d-agent-app)): `su agent-admin agent-core`, **`size 9M`**(9 MiB = 9,437,184 B), `rotate 9`(활성+순환본 9=**최대 10개**), `create 0660 agent-admin agent-core`, `missingok`, `notifempty`, `nocompress`. 실행: systemd `logrotate.timer`(daily) |
-| 10MB 해석 | 십진 10 MB와 10 MiB 두 해석 모두 만족하도록 9 MiB 선택. 하루 증가량 약 90~105 KB → 순환 직전 최대 약 9.54 MB |
-| **한계** | **엄격한 최대 크기 보장이 아닙니다.** 크기는 logrotate 실행 시점(일 1회)에만 검사되므로 "임계값 도달 후 주기적 순환"입니다. 과제 목적을 넘는 복잡한 구현(시간 단위 타이머 등)은 추가하지 않았습니다. 디스크 상한 ≈ 96 MB |
+| 10 MB 해석 | 하루 증가량 약 90~105 KB와 일 1회 검사를 전제로 9 MiB 선택. 예상 순환 직전 크기 약 9.54 MB는 10,000,000 B와 10 MiB 양쪽보다 작음 |
+| **한계** | **엄격한 최대 크기 보장이 아닙니다.** 크기는 logrotate 실행 시점(일 1회)에만 검사되므로 "임계값 도달 후 주기적 순환"입니다. 과제 목적을 넘는 복잡한 구현(시간 단위 타이머 등)은 추가하지 않았습니다. 같은 증가량과 검사 주기에서 총 사용량 약 96 MB로 추정 |
 | 명령 | `B cat /etc/logrotate.d/agent-app` / `B logrotate -d /etc/logrotate.d/agent-app`(변경 없음) / `B systemctl list-timers logrotate.timer` / `B journalctl -u logrotate.service --no-pager` / `B grep agent-app /var/lib/logrotate/status` |
 | 결과(동작, 테스트 Machine) | `logrotate -d`: `9437184 bytes (9 rotations)`. 9,437,183 B 순환 안 함 / 9,437,184 B 이상 순환. 연속 14회 순환 후 파일 10개(활성+`.1`~`.9`), 가장 오래된 세대부터 삭제, 모두 `agent-admin:agent-core 660`, `.1` sha256 = 순환 직전 파일. 실제 `logrotate.service` 실행 `Result=success`. `monitor.sh` 30회 연속 실행 중 서비스 순환 3회 → 기록 증가분 정확히 30(손실 0) |
 | 결과(본환경) | 설정 파일 설치·`logrotate -d` 오류 없음. `monitor.log` 약 270 KB(임계값의 약 3%)라 순환은 아직 일어나지 않았고, 일어나지 않는 것이 정상. 기존 로그 삭제·초기화 없음 |
@@ -158,8 +158,8 @@
 | 요구사항 | `agent-admin` crontab으로 `monitor.sh` 매분 실행, 로그 자동 증가 |
 | 적용값 | `agent-admin` crontab: `* * * * * MONITOR_TRIGGER=cron /opt/agent-app/bin/monitor.sh >/dev/null 2>&1`(관리 블록 1개, 다른 항목 보존). root crontab 없음. 관리: [scripts/monitor-cron.sh](../scripts/monitor-cron.sh) |
 | 명령 | `B crontab -u agent-admin -l` / 두 번 측정(70초 이상 간격): `B wc -l /var/log/agent-app/monitor.log` / `B tail -3 /var/log/agent-app/monitor.log` |
-| 결과 | 63초 사이 `2319 → 2320줄`(분당 1줄 증가), 최근 줄이 매분 `HH:MM:02` 시각, 형식 유효. Agent 실행 중에는 `PID:<n>`, 중지 중에는 `PID:N/A`. **카운트 기준은 "줄 수 증가"입니다**(과거 `trigger=cron` 문자열 세기·실행당 10줄 기준은 공식 형식에서는 쓰지 않음) |
-| 증빙 위치 | 회귀 파일 `## cron + official log`, [b4-1-cron.md](b4-1-cron.md) |
+| 결과 | 63초 사이 `2319 → 2320줄`(분당 1줄 증가), 최근 줄이 매분 `HH:MM:02` 시각, 형식 유효. 11월 14일 회귀에서는 `3058 → 3060줄`로 증가했고 Agent가 실행 중이던 두 줄에 `PID:100366`이 남았습니다. **카운트 기준은 "줄 수 증가"입니다**(과거 `trigger=cron` 문자열 세기·실행당 10줄 기준은 공식 형식에서는 쓰지 않음) |
+| 증빙 위치 | [11월 13일 회귀](evidence/task21-b4-lab-regression.txt) `## cron + official log`와 [11월 14일 회귀](evidence/task22-closeout-regression.txt) `## cron + log`, [b4-1-cron.md](b4-1-cron.md) |
 
 ### 2.12 환경 복구 자동화 — PASS
 
@@ -188,7 +188,7 @@
 
 판단: 실제 실행 파일의 검증이 기준이므로 시도 3의 구성을 채택했습니다(저장소 설정·복구 스크립트·본환경 모두 동일). 과거 작업 16에서 만든 `t_secret.key`는 삭제하지 않았으나 더 이상 사용·관리하지 않습니다. 상세: [b4-1-agent-runtime.md](b4-1-agent-runtime.md) 작업 17.
 
-## 4. 제출 증빙 화면 구성 (10장 — S1~S10 화면 확보, Owner 촬영 완료)
+## 4. 제출 증빙 화면 구성 (S1~S10, PNG 20장)
 
 `B`는 `orb -m b4-lab sudo`입니다. 이 환경(Claude Code)에서는 화면 캡처 기능을 쓸 수 없어 **Claude는 화면 캡처 파일을 만들지 않았습니다**. S1·S2는 2026-11-14 Owner가 직접 촬영한 화면을 원본 그대로 등록했습니다([증빙 안내](evidence/screenshots/README.md)). 위 표의 S1·S2는 설정·LISTEN·UFW 규칙 화면을 확보했다는 뜻이며, 2026-11-14 Owner가 Mac에서 `nc -z`로 TCP 연결을 시험한 화면도 등록했습니다(20022 성공, 22·15035 실패). SSH 배너(`SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20`) 응답 화면도 등록해 S1의 배너 확인은 **PASS**입니다(SSH 서버 응답 확인이며 로그인 인증 성공의 증빙은 아님). S3는 2026-11-16 Owner가 직접 촬영한 화면 3장(S3-A·S3-B1·S3-B2)을 원본 그대로 등록해 **화면 확보 완료**입니다([증빙 안내](evidence/screenshots/README.md)). 사용자별 실제 읽기·쓰기 시험(RW matrix)은 이 화면에 없으며 2026-11-14 회귀 기록에 근거합니다. S4는 2026-11-17 Owner가 직접 촬영한 화면 1장(`S4-env-key-2026-11-17.png`)을 원본 그대로 등록해 **화면 확보 완료**입니다([증빙 안내](evidence/screenshots/README.md)). 이 화면에는 Agent 프로세스의 환경변수 수신, `agent-admin`의 키 파일 실제 읽기, Boot Sequence 실행 결과가 없으며, 해당 결과는 2026-11-14 회귀 기록에 근거합니다. S5는 2026-11-17 Owner가 직접 촬영한 화면 2장(S5-A Boot Sequence·`S5-A-agent-boot-2026-11-17.png`, S5-B 프로세스와 LISTEN·`S5-B-agent-listen-2026-11-17.png`)을 원본 그대로 등록해 **화면 확보 완료**입니다([증빙 안내](evidence/screenshots/README.md)). S5는 Agent 실행 성공(Boot 5/5, `Agent READY`, `0.0.0.0:15034` LISTEN)을 보여 주며, Mac에서의 실제 TCP 연결 시험은 이 화면에 없습니다. 종료 후 잔여 프로세스·LISTEN 없음은 Owner가 보고한 터미널 출력(텍스트)이며 종료 화면 PNG는 없습니다. S6는 2026-11-18 Owner가 직접 촬영한 화면 2장(S6-A `S6-A-monitor-healthy-2026-11-18.png`, S6-B `S6-B-monitor-unhealthy-2026-11-18.png`)을 원본 그대로 등록해 **화면 확보 완료**입니다([증빙 안내](evidence/screenshots/README.md)). S6-A는 Agent 실행 중 `HEALTHY`·`MONITOR_EXIT=0`(Agent PID 180046·180047, LISTEN 소유 PID 180047, UFW active, CPU 4.2%·MEM 4.0%·DISK 0.2%), S6-B는 Agent 종료 후 `PROCESS FAIL`·`PORT FAIL`·`UNHEALTHY`·`MONITOR_EXIT=1`(fail=2, CPU 0.0%·MEM 3.3%·DISK 0.2%)과 임시 로그 `/tmp/s6-owner-20261118.log` 2줄을 보여 줍니다. 두 화면에는 실행 명령 문장, 소유권·`IDENTICAL` 확인, Agent 종료 절차가 없고, 방화벽 비활성 `WARNING`은 이번에 재현하지 않았으며 2026-11-14 회귀 기록에 근거합니다. S7은 2026-11-18 Owner가 직접 실습한 결과로 화면 4장(S7-B~E)을 원본 그대로 등록해 **화면 확보 완료**입니다([증빙 안내](evidence/screenshots/README.md#s7--자원-사용률임계값-2026-11-18)). S7-A(원천 데이터 조회)는 Owner가 전달한 **텍스트 결과이며 PNG가 아닙니다**. S7-B는 실제 시스템 측정(CPU 0.2%·MEM 3.1%·DISK 0.2% 모두 `OK`; Agent 종료 상태라 `PROCESS`·`PORT` `FAIL`로 `UNHEALTHY`·`MONITOR_EXIT=1`이며 자원 측정 실패가 아님), S7-C는 시험 입력 파일의 MEM 10.0% `OK`·11.0% `WARNING`(raw 11.000000), S7-D는 CPU 실제 계산값 20.040000%가 화면 표시 20.0%여도 `WARNING`, S7-E는 임시 로그 4줄(실제 측정 1 + 시험 입력 3)입니다. S7-C·S7-D는 실제 서버 부하가 아니라 시험 입력 파일 검증입니다. 임시 파일은 Owner가 정리했으며(터미널 출력 `S7 임시 파일 정리 완료`) 이 정리 결과는 PNG가 없는 텍스트 보고입니다. S8은 2026-11-18 Owner가 직접 촬영한 운영 `monitor.log` 화면 1장(`S8-monitor-log-2026-11-18.png`), S9는 cron 화면 1장(`S9-cron-2026-11-18.png`), S10은 logrotate 정책·타이머 화면(`S10-A-logrotate-config-2026-11-18.png`)과 최종 검증 화면(`S10-B-logrotate-verification-2026-11-18.png`) 2장을 원본 그대로 등록해 **화면 확보 완료**입니다([증빙 안내](evidence/screenshots/README.md#s8--운영-monitorlog-2026-11-18)). S8은 `agent-admin:agent-core 660`·173897 bytes·최근 5줄(18:27:02~18:31:03, 모두 `PID:N/A`)·공식 형식 일치 개수 5, S9는 cron `active`·`agent-admin` crontab `* * * * *`(`MONITOR_TRIGGER=cron`)·로그 2760줄·약 1분 간격 기록, S10-A는 `/etc/logrotate.d/agent-app` 정책(`su agent-admin agent-core`·`size 9M`·`rotate 9`·`create 0660 agent-admin agent-core`·`missingok`·`notifempty`·`nocompress`)과 `logrotate.timer` active(직전 2026-11-18 00:00:02 KST, 다음 2026-11-19 00:00 KST), S10-B(검증 시각 2026-11-18 18:37:32 KST)는 11-17·11-18 00:00 정상 종료 기록과 `logrotate -d`의 `9437184 bytes (9 rotations)`·`log does not need rotating`을 보여 줍니다. **S10에서 강제 로그 순환은 실행하지 않았고** 실제 파일 순환은 일어나지 않았습니다(9 MiB 미만). 로그 순환은 실시간 엄격 크기 제한이 아닙니다(§2.10). 아래는 촬영 대상·명령·기대 출력 체크리스트이며, 기대 출력은 2026-11-14 실제 실행 결과([task22 회귀 출력](evidence/task22-closeout-regression.txt))입니다. 모든 명령은 조회 전용(예외 표시)이고 비밀값(SSH 개인키·비밀번호·`secret.key` 내용)은 출력하지 않습니다. 터미널에 실행한 뒤 출력 전체가 보이게 캡처하세요. 시각·PID는 달라도 됩니다.
 
@@ -205,7 +205,7 @@
 | S9 cron | 등록·매분 자동 실행 | `B crontab -u agent-admin -l` ; `B wc -l /var/log/agent-app/monitor.log`(70초 이상 간격 2회) | `* * * * * MONITOR_TRIGGER=cron /opt/agent-app/bin/monitor.sh …` ; 줄 수 증가(약 +1/분) | **화면 확보** — 2026-11-18 Owner 촬영 [S9](evidence/screenshots/S9-cron-2026-11-18.png): cron `active`, `agent-admin` crontab `* * * * * MONITOR_TRIGGER=cron …`, 로그 2760줄, 18:26~18:31 약 1분 간격 기록 |
 | S10 logrotate | 설정·검증·타이머 실행 | `B cat /etc/logrotate.d/agent-app` ; `B logrotate -d /etc/logrotate.d/agent-app` ; `B systemctl list-timers logrotate.timer` ; `B journalctl -u logrotate.service --since '2026-11-14 00:00' --no-pager` ; 시험 결과는 [b4-1-log-rotation.md](b4-1-log-rotation.md) | `size 9M`, `rotate 9`, `considering log …`, 타이머 active, 11-14 00:00:01 `Finished` ; 회귀: `scripts/bootstrap-orbstack.sh check --no-run` → `ok=13 diff=0` | **화면 확보** — 2026-11-18 Owner 촬영 [S10-A 정책·타이머](evidence/screenshots/S10-A-logrotate-config-2026-11-18.png)(`size 9M`·`rotate 9`, 타이머 active, 직전 11-18 00:00:02·다음 11-19 00:00), [S10-B 최종 검증](evidence/screenshots/S10-B-logrotate-verification-2026-11-18.png)(11-17·11-18 정상 종료, `logrotate -d` `9437184 bytes (9 rotations)`·`does not need rotating`). 강제 순환은 실행하지 않음 |
 
-E1~E19(작업 21 구성)는 위 10장으로 통합했습니다(E1·E2·E3→S1, E4·E5→S2, E6~E8→S3, E9→S4, E10→S5, E11~E14→S6·S7, E15→S8, E16→S9, E17~E19→S10). 저장소의 제출용 화면 캡처 파일은 S1·S2 관련 네 장(설정 2 + TCP 시험 1 + SSH 배너 1)과 S3 세 장(S3-A·S3-B1·S3-B2), S4 한 장(`S4-env-key-2026-11-17.png`), S5 두 장(`S5-A-agent-boot-2026-11-17.png`·`S5-B-agent-listen-2026-11-17.png`)으로, S6 두 장(`S6-A-monitor-healthy-2026-11-18.png`·`S6-B-monitor-unhealthy-2026-11-18.png`), S7 네 장(`S7-B-resource-usage-2026-11-18.png`·`S7-C-memory-threshold-2026-11-18.png`·`S7-D-cpu-rounding-threshold-2026-11-18.png`·`S7-E-resource-log-verification-2026-11-18.png`), S8 한 장·S9 한 장·S10 두 장(`S8-monitor-log-2026-11-18.png`·`S9-cron-2026-11-18.png`·`S10-A-logrotate-config-2026-11-18.png`·`S10-B-logrotate-verification-2026-11-18.png`)을 더해 현재 등록된 PNG 원본은 총 20장입니다. 증빙 구분은 S1~S10의 10개이며 각 구분에 복수 화면이 있어 PNG는 20장입니다(Desktop의 2026-11-09 스크린샷은 B4-1 환경 구성 이전 것이라 사용하지 않음), 텍스트 증빙은 [task22](evidence/task22-closeout-regression.txt)·[task21](evidence/task21-b4-lab-regression.txt) 출력과 각 상세 문서에 있습니다.
+E1~E19(작업 21 구성)는 위 10개 증빙 구분으로 통합했습니다(E1·E2·E3→S1, E4·E5→S2, E6~E8→S3, E9→S4, E10→S5, E11~E14→S6·S7, E15→S8, E16→S9, E17~E19→S10). 저장소의 제출용 화면 캡처 파일은 S1·S2 관련 네 장(설정 2 + TCP 시험 1 + SSH 배너 1)과 S3 세 장(S3-A·S3-B1·S3-B2), S4 한 장(`S4-env-key-2026-11-17.png`), S5 두 장(`S5-A-agent-boot-2026-11-17.png`·`S5-B-agent-listen-2026-11-17.png`)으로, S6 두 장(`S6-A-monitor-healthy-2026-11-18.png`·`S6-B-monitor-unhealthy-2026-11-18.png`), S7 네 장(`S7-B-resource-usage-2026-11-18.png`·`S7-C-memory-threshold-2026-11-18.png`·`S7-D-cpu-rounding-threshold-2026-11-18.png`·`S7-E-resource-log-verification-2026-11-18.png`), S8 한 장·S9 한 장·S10 두 장(`S8-monitor-log-2026-11-18.png`·`S9-cron-2026-11-18.png`·`S10-A-logrotate-config-2026-11-18.png`·`S10-B-logrotate-verification-2026-11-18.png`)을 더해 현재 등록된 PNG 원본은 총 20장입니다. 증빙 구분은 S1~S10의 10개이며 각 구분에 복수 화면이 있어 PNG는 20장입니다(Desktop의 2026-11-09 스크린샷은 B4-1 환경 구성 이전 것이라 사용하지 않음), 텍스트 증빙은 [task22](evidence/task22-closeout-regression.txt)·[task21](evidence/task21-b4-lab-regression.txt) 출력과 각 상세 문서에 있습니다.
 
 ## 5. 완료·미완료와 제약사항
 

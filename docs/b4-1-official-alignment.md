@@ -4,6 +4,8 @@
 
 > **작업 17 정정:** 제공 Agent 실행 결과, `AGENT_KEY_PATH`는 **디렉터리** `/opt/agent-app/api_keys`여야 하고 그 안의 파일명은 `secret.key`입니다(`t_secret.key` 아님). 아래 키 관련 값은 이에 맞게 고쳤습니다. 근거: [Agent 실행 기록](b4-1-agent-runtime.md#작업-17-제공-agent-실행-및-boot-sequence-검증).
 
+> **이후 작업 정정:** ① 작업 19에서 `agent-admin`에게 `/usr/sbin/ufw status` 한 명령만 sudo로 허용했습니다(아래 "세 계정 모두 `not allowed`"는 작업 16 당시 기록, `agent-dev`·`agent-test`는 계속 sudo 없음). ② 임계값 비교는 작업 18부터 **반올림 전 값**으로 합니다(실제 20.04%는 WARNING, 아래 "반올림한 값 기준"은 당시 기록). 현행 값은 [요구사항 수행 내역서](b4-1-final-evidence.md) §2.6~§2.8을 따릅니다.
+
 ## 변경 사항
 
 | 항목 | 이전 | 공식(현행) |
