@@ -1,6 +1,6 @@
 # B4-2 환경 인수인계
 
-> **현재 상태(작업 22, 2026-11-14):** 이 문서는 현재 구현과 일치하도록 갱신됐습니다. 제공 Agent는 실행·모니터링 검증 완료(수동 실행, 상주 서비스 아님), `monitor.sh`는 Agent 실행 시 `exit 0`·중지 시 `exit 1`, `monitor.log`는 공식 형식 1줄/실행, `logrotate`는 `size 9M`·`rotate 9`입니다. 필수 13개 항목 모두 PASS이고 `logrotate.timer`도 2026-11-14 00:00:01 KST에 설정 설치 후 처음 실행·성공했습니다(로그가 9 MiB 미만이라 순환은 없음, 정상). 남은 것은 Owner의 화면 캡처와 최종 검수뿐입니다. 과거 작업 문서(`b4-1-*.md`)의 옛 서술(Agent 없음, 10줄/실행 등)은 기록용이며 이 문서와 [b4-1-final-evidence.md](b4-1-final-evidence.md)가 우선합니다.
+> **현재 상태(작업 22, 2026-11-14):** 이 문서는 현재 구현과 일치하도록 갱신됐습니다. 제공 Agent는 실행·모니터링 검증 완료(수동 실행, 상주 서비스 아님), `monitor.sh`는 Agent 실행 시 `exit 0`·중지 시 `exit 1`, `monitor.log`는 공식 형식 1줄/실행, `logrotate`는 `size 9M`·`rotate 9`입니다. 필수 13개 항목 모두 PASS이고 `logrotate.timer`도 2026-11-14 00:00:01 KST에 설정 설치 후 처음 실행·성공했습니다(로그가 9 MiB 미만이라 순환은 없음, 정상). 화면 증빙 S1~S10(PNG 20장)도 2026-11-18까지 모두 등록됐으며, 남은 것은 Owner의 공식 원문 최종 대조와 최종 검수입니다. 과거 작업 문서(`b4-1-*.md`)의 옛 서술(Agent 없음, 10줄/실행 등)은 기록용이며 이 문서와 [b4-1-final-evidence.md](b4-1-final-evidence.md)가 우선합니다.
 
 B4-2는 B4-1에서 만든 Linux 환경과 `monitor.sh`를 **그대로 재사용**합니다. 이 문서는 B4-2 작업자가 바로 쓸 수 있는 값·명령·주의사항만 모았습니다. 근거와 실측은 [b4-1-final-evidence.md](b4-1-final-evidence.md)와 각 상세 문서에 있습니다.
 
@@ -134,7 +134,7 @@ orb -m b4-lab sudo bash -s -- remove  < scripts/monitor-cron.sh
 
 ```bash
 git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git && cd Codyssey_B4-1
-scripts/bootstrap-orbstack.sh all                       # = create + apply + verify (새 Machine, 약 1분 + cron 확인)
+scripts/bootstrap-orbstack.sh all                       # = create + apply + verify (새 Machine, 약 1분; cron은 monitor.log 줄 수 증가로 별도 확인)
 scripts/bootstrap-orbstack.sh check --no-run            # 기존 Machine 점검 (지속 설정 변경 없음, monitor.sh 미실행)
 scripts/bootstrap-orbstack.sh apply --allow-existing    # 차이 나는 단계만 복구 (로그·타 crontab 항목 보존)
 scripts/bootstrap-orbstack.sh snapshot                  # 상태 스냅샷 (Machine 간 비교용)

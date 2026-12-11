@@ -1,5 +1,7 @@
 # B4-1 cron 매분 자동 실행 (작업 13)
 
+> **현재 상태(2026-11-18 기준, 이 안내가 우선):** `AGENT_PROCESS_PATTERN`이 설정되어 Agent 실행 중의 cron 기록에는 Agent PID가 남고(작업 18, 2026-11-14 회귀의 `PID:100366` 2줄), `monitor.log`에는 실행당 공식 형식 한 줄만 기록됩니다. 그래서 아래 본문의 `[PENDING] PROCESS`·`trigger=cron` 줄 세기는 당시 형식 기준이며, 지금은 **줄 수 증가(1분에 1줄)**로 매분 실행을 확인합니다([수행 내역서 §2.11](b4-1-final-evidence.md#211-cron-매분-실행--pass), [S9 화면](evidence/screenshots/S9-cron-2026-11-18.png)). §5의 `logrotate.timer` 발동 PENDING은 2026-11-14 00:00:01 KST 실행·성공으로 해소됐습니다([수행 내역서 §2.10](b4-1-final-evidence.md#210-로그-순환-최대-10mb--10개--pass)).
+
 > **작업 19 현황(최신):** `agent-admin`은 `/etc/sudoers.d/90-b4-agent-admin-ufw-status`(root:root 0440)로 **정확히 `/usr/sbin/ufw status`만** 비밀번호 없이(`sudo -n`) 실행할 수 있고, `monitor.sh`는 UFW 활성 `OK` / 비활성 `WARNING`(exit 영향 없음) / 권한 거부 `UNKNOWN`을 구분합니다. 이 문서의 "sudo 없음 / UFW UNKNOWN / UFW 비활성 PENDING" 서술은 당시 기록이며 [monitor 기록 작업 19](b4-1-monitor.md#작업-19-ufw-상태-점검과-최소-권한)가 우선합니다. `agent-dev`·`agent-test`는 여전히 sudo 없음.
 
 

@@ -1,260 +1,301 @@
-# Codyssey B4-1 — Linux 서버 기본 환경 구성
+# Codyssey B4-1 — Linux 서버 보안 환경 구축 및 모니터링 자동화
 
-코디세이 B4-1 미션 저장소입니다.
-OrbStack Ubuntu **Linux Machine**을 실습 서버로 사용하며, 여기서 만든 Linux 환경과 `monitor.sh`는 이후 **B4-2에서 그대로 재사용**합니다.
+제공된 애플리케이션(Agent)을 **안전하게 실행할 수 있는 Ubuntu 서버**를 만들고, 그 서버가 **매분 스스로 상태를 점검하고 기록**하도록 자동화한 코디세이 B4-1 미션 저장소입니다.
 
-- B4-2 저장소: https://github.com/hyun02063185-AX-beginner/Codyssey_B4-2
+이 미션에서 해결한 문제는 세 가지입니다.
 
-> **현재 상태 (2026-11-14, 작업 22 최종 마감)** — Mission Core 13개 항목 **13/13 PASS**(logrotate 타이머 2026-11-14 00:00:01 KST 실행·성공 확인, 로그가 9 MiB 미만이라 순환은 미발생=정상). 제출용 화면 캡처 10장(S1~S10) 중 **S1~S10 화면은 모두 Owner 촬영본 등록**(PNG 20장): S1·S2(설정·TCP 연결·SSH 배너, 2026-11-14), S3(사용자·그룹·폴더 권한·ACL·sudo, 2026-11-16), S4(환경변수·키 파일, 2026-11-17), S5(Agent Boot Sequence·LISTEN, 2026-11-17), S6(monitor.sh Health Check `HEALTHY exit 0`·`UNHEALTHY exit 1`, 2026-11-18), S7(자원 사용률·임계값 경계 시험·임시 로그 검증, 2026-11-18), S8(운영 `monitor.log` 권한·최근 5줄, 2026-11-18), S9(cron 서비스·매분 crontab·로그 누적, 2026-11-18), S10(logrotate 정책·타이머·`-d` 검사, 2026-11-18) ([증빙](docs/evidence/screenshots/README.md); Mac→Ubuntu TCP 시험: 20022 성공·22/15035 실패 확인, SSH 배너 응답 확인 PASS·로그인 인증은 아님), 화면 증빙은 **S1~S10 확보 완료**([체크리스트](docs/b4-1-final-evidence.md#4-제출-증빙-화면-구성-10장--s1s10-화면-확보-owner-촬영-완료)). 전체 미션 완료 판정은 Owner 최종 검수 이후입니다.
->
-> | 영역 | 상태 | 상세 |
-> |---|---|---|
-> | Ubuntu Machine `b4-lab` (24.04.5, x86_64) | PASS | [환경 문서 9장](docs/orbstack-environment.md#9-기본-실행환경-사전검증-기록) |
-> | SSH 20022 + Root 차단 | PASS | [10장](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록) |
-> | UFW (deny in / allow out, 20022·15034만 허용) | PASS | [11장](docs/orbstack-environment.md#11-ufw-방화벽-구성-및-검증-기록) |
-> | 사용자 3·그룹 2(공식 구성: common = admin·dev·test, core = admin·dev), `/opt/agent-app` 권한·ACL | PASS | [공식 정합성](docs/b4-1-official-alignment.md) |
-> | 환경변수 5개 (`AGENT_KEY_PATH=/opt/agent-app/api_keys` — 제공 Agent 요구, 과제 설명의 `t_secret.key`와 다름) | PASS | [수행 내역서 §3](docs/b4-1-final-evidence.md) |
-> | 제공 Agent: Boot 5/5 `[OK]`, `Agent READY`, `0.0.0.0:15034` LISTEN, 정상 종료 (수동 실행, 상주 서비스 아님) | PASS | [Agent 실행환경](docs/b4-1-agent-runtime.md) |
-> | `monitor.sh` (`agent-dev:agent-core 0750`): Agent 실행 시 `exit 0`, 중지 시 `exit 1`, 방화벽 WARNING은 exit 영향 없음, 임계값 CPU>20/MEM>10/DISK>80 | PASS | [monitor 기록](docs/b4-1-monitor.md) |
-> | `monitor.log` 공식 형식 `[시각] PID:… CPU:…% MEM:…% DISK_USED:…%` (실행당 1줄; 과거 상세 줄과 공존) | PASS | [monitor 기록 작업 18](docs/b4-1-monitor.md#작업-18-공식-로그-형식agent-정상-모니터링) |
-> | 로그 순환: `size 9M`·`rotate 9`(최대 10개). 절대 최대 크기 보장 아님(일 1회 검사) | PASS (타이머 실행 확인, 순환 미발생=정상) | [로그 순환](docs/b4-1-log-rotation.md) |
-> | `agent-admin` cron 매분 자동 실행 | PASS | [cron 기록](docs/b4-1-cron.md) |
-> | 환경 복구 자동화 (`bootstrap-orbstack.sh`) | PASS (`check --no-run` → `diff=0`) | [복구 자동화](docs/b4-1-recovery.md) |
->
-> **제출 문서:** [요구사항 수행 내역서](docs/b4-1-final-evidence.md)(항목별 요구·설정·명령·결과·증빙 위치·판정, 증빙 절차) · [B4-2 인수인계](docs/b4-2-environment-handoff.md) · 실측 원본 [최종 회귀 출력](docs/evidence/task22-closeout-regression.txt)
->
-> 남은 사항(Owner): ① 공식 원문 최종 대조·완료 판정 ② 최종 검수·제출 승인 (제출용 화면 캡처 S1~S10은 확보 완료).
->
-> **교육장 Mac 초기화 시 복구:** GitHub 저장소(`git clone` → `scripts/bootstrap-orbstack.sh apply`)로 SSH 20022·UFW·계정·권한·환경변수·`monitor.sh`·logrotate·cron이 복구됩니다. **수동 준비물**(저장소에 없음): ① 제공 Agent ZIP/바이너리(`/opt/agent-app/bin/agent-app-linux-x86`, `root:agent-core 0750`; 해시·방법은 [Agent 실행환경](docs/b4-1-agent-runtime.md)) ② Mac의 SSH 키쌍·사용자 비밀번호 ③ 이전 Machine 안의 `monitor.log` 이력. 확인: `scripts/bootstrap-orbstack.sh check --no-run`(Agent 항목만 PEND). 이 README의 아래 3장 이후는 작업 중 작성한 체크리스트이며, 현재 상태는 위 표와 수행 내역서가 우선합니다.
+- **안전한 실행 환경** — SSH 접근 경로를 좁히고, 방화벽으로 필요한 포트만 열고, 사용자·그룹·ACL로 디렉터리마다 접근할 수 있는 사람을 나눴습니다.
+- **상태 점검 자동화** — 직접 작성한 Bash 스크립트 `monitor.sh`가 Agent 프로세스·포트·방화벽·CPU/MEM/DISK를 점검하고, cron이 이를 매분 실행하며, logrotate가 로그 크기를 관리합니다.
+- **재현 가능한 실습 환경** — 교육장 Mac은 주기적으로 초기화되므로, 모든 서버 설정을 이 저장소의 스크립트 한 번으로 다시 만들 수 있게 했습니다.
 
----
+**검증 결과 요약.** Agent가 실행 중이면 `monitor.sh`는 `HEALTHY`(종료 코드 0)를, Agent를 멈추면 `UNHEALTHY`(종료 코드 1)를 판정했습니다. cron 매분 실행, 로그 순환 정책, 새 Machine에서의 재구축까지 실제 출력과 화면으로 확인했습니다. 필수 13개 항목의 기술 검증은 모두 PASS입니다([요구사항 수행 내역서](docs/b4-1-final-evidence.md)). 다만 이는 저장소에 기록된 실측 결과이며, 공식 원문 최종 대조·미션 제출·공식 평가 완료와는 구분합니다.
 
-## 1. 실습 환경
+## 1. 전체 시스템 구조
 
-| 항목 | 내용 |
-| --- | --- |
-| Host | 코디세이 교육장 Mac (macOS, `x86_64`) |
-| Host 제약 | macOS host에서 `sudo` 사용 불가 |
-| Host 초기화 | 교육장 Mac은 주기적으로 초기화됨 → 로컬 상태는 언제든 사라질 수 있음 |
-| 가상화 도구 | OrbStack 2.0.5 |
-| **B4-1 기본 실습환경** | **OrbStack Ubuntu Linux Machine `b4-lab`** (`ubuntu:noble`, 24.04 LTS) |
-| 사용하지 않는 것 | Docker Container(기본 실습환경 아님), AWS EC2(기본환경 아님) |
+교육장 Mac 위에서 OrbStack이 Ubuntu Linux Machine `b4-lab`을 실행하고, 모든 서버 설정은 그 Machine 안에서 이루어집니다. Machine 내부는 **보안·애플리케이션 실행 구조**와 **모니터링 자동화 구조**로 나뉩니다.
 
-- host에서는 `sudo`가 안 되지만, OrbStack Linux Machine **내부**에서는 `sudo`를 사용할 수 있습니다(검증 완료).
-- Docker Container 대신 Linux Machine을 쓰는 이유, Ubuntu 버전 고정, OrbStack 내부 SSH와 미션 SSH의 차이는 [docs/orbstack-environment.md](docs/orbstack-environment.md)에 정리되어 있습니다.
+```mermaid
+flowchart LR
+    subgraph HOST["교육장 macOS Host — sudo 불가 · 주기적 초기화"]
+        REPO["GitHub 저장소<br/>bootstrap-orbstack.sh"]
+        CLIENT["터미널<br/>SSH · TCP 접속"]
+    end
 
-## 2. 저장소 구조
+    subgraph VM["OrbStack Ubuntu 24.04 Linux Machine · b4-lab"]
+        subgraph SEC["보안 · 애플리케이션 실행"]
+            UFW["UFW 방화벽<br/>기본 차단 · 20022 / 15034만 허용"]
+            SSHD["sshd :20022<br/>root 원격 로그인 차단"]
+            AGENT["제공 Agent :15034<br/>agent-admin이 수동 실행"]
+            ENV["/etc/default/agent-app<br/>환경변수 5개"]
+            DIRS["upload_files · api_keys · /var/log/agent-app<br/>그룹 권한 + setgid + ACL"]
+        end
+        subgraph MON["모니터링 자동화"]
+            CRON["cron<br/>agent-admin crontab · 매분"]
+            MS["monitor.sh<br/>직접 작성한 점검 스크립트"]
+            LOG["monitor.log"]
+            LR["logrotate.timer → logrotate<br/>하루 1회 크기 검사"]
+        end
+    end
 
-```
-.
-├── README.md                          # 개요, 현재 상태, Mission Core 체크리스트, 복구 절차 요약
-├── bin/
-│   └── monitor.sh                     # 점검 스크립트 원본 → 배포 /opt/agent-app/bin/monitor.sh
-├── config/                            # Machine에 설치되는 설정 파일 (비밀정보 없음)
-│   ├── sshd-b4-mission.conf           # /etc/ssh/sshd_config.d/10-b4-mission.conf
-│   ├── etc-default-agent-app.example  # /etc/default/agent-app
-│   ├── etc-logrotate.d-agent-app      # /etc/logrotate.d/agent-app
-│   └── crontab-agent-admin.example    # agent-admin crontab 예시
-├── scripts/
-│   ├── bootstrap-orbstack.sh          # (Mac) Machine 생성·적용·점검·검증 — 복구 자동화 진입점
-│   ├── machine-setup.sh               # (Machine 안, root) 단계별 check/apply/snapshot
-│   ├── monitor-cron.sh                # agent-admin cron 작업 install/pause/resume/remove/status
-│   └── README.md
-└── docs/
-    ├── orbstack-environment.md        # OrbStack 역할, 버전 고정, SSH 구분, 사전검증·SSH·UFW·사용자 기록
-    ├── b4-1-permission-plan.md        # 권한·ACL 설계와 적용·검증
-    ├── b4-1-agent-runtime.md          # 환경변수·Agent 실행·정상 모니터링 기록(작업 17·18)
-    ├── b4-1-monitor.md                # monitor.sh·monitor.log 구현·검증
-    ├── b4-1-log-rotation.md           # logrotate 순환 설계·검증
-    ├── b4-1-cron.md                   # cron 매분 실행 검증
-    ├── b4-1-recovery.md               # 환경 복구 자동화와 재구축 검증
-    ├── b4-1-final-evidence.md         # 제출용 요구사항 수행 내역서·증빙 목록
-    └── b4-2-environment-handoff.md    # B4-2 환경 인수인계
+    REPO -- "orb -m b4-lab sudo …<br/>설정 적용 · 점검" --> VM
+    CLIENT -- "tcp/20022 · tcp/15034" --> UFW
+    UFW --> SSHD
+    UFW --> AGENT
+    ENV -. "실행 전에 명시적으로 로드" .-> AGENT
+    AGENT -- "키 확인 · 자체 로그" --> DIRS
+    CRON -- "매분 실행" --> MS
+    ENV -. "명시적으로 로드" .-> MS
+    MS -. "프로세스 · LISTEN 소켓 관찰" .-> AGENT
+    MS -. "sudo -n ufw status" .-> UFW
+    MS -- "실행당 1줄 추가" --> LOG
+    LR -- "9 MiB 이상이면 순환" --> LOG
 ```
 
-**저장소에 없는 것:** 제공 Agent 바이너리·ZIP(수동 배포, 파일명·해시·방법만 [기록](docs/b4-1-agent-runtime.md)). 대체 구현은 하지 않습니다.
+점선은 "읽기·관찰", 실선은 "실행·기록"입니다. 그림에서 짚어 둘 관계는 다음과 같습니다.
 
-## 3. B4-1 Mission Core 체크리스트
+- **cron이 실행하는 것은 `monitor.sh` 하나뿐입니다.** Agent는 cron이나 systemd가 띄우지 않고 검증할 때 사람이 직접 실행했습니다. logrotate는 cron이 아니라 Ubuntu 기본 `logrotate.timer`가 하루 한 번 실행합니다.
+- `monitor.sh`는 Agent를 **관찰**할 뿐 시작하거나 멈추지 않습니다. 관찰 대상(제공 Agent)과 관찰 주체(직접 작성한 스크립트)는 서로 다른 프로그램입니다.
 
-### 3.1 작업 원칙
+| 구분 | 구성 요소 |
+|---|---|
+| 직접 작성 | `bin/monitor.sh`, `scripts/bootstrap-orbstack.sh`·`machine-setup.sh`·`monitor-cron.sh` |
+| 환경 설정 | SSH 설정 조각, UFW 규칙, 사용자·그룹, 디렉터리 권한·ACL, sudoers, 환경변수 파일, crontab, logrotate 정책 (`config/`) |
+| 제공 프로그램 | Agent 실행 파일 `agent-app-linux-x86` — 수정하지 않고 사용, 저장소에 포함하지 않음 |
+| 기존 도구 | OrbStack, OpenSSH, UFW, cron, logrotate |
 
-- **제공 Python 앱(Agent)은 수정 대상이 아니라 실행 대상입니다.** 앱 코드는 고치지 않고, 앱이 요구하는 사용자·권한·환경변수·포트 조건을 Linux 환경 쪽에서 맞춥니다.
-- **`monitor.sh`는 Bash로 작성합니다.** (shebang `#!/bin/bash` 또는 `#!/usr/bin/env bash`)
-- 제공 바이너리/앱의 architecture·실행 조건은 추정하지 않고 실제 확인(`uname -m`, `file`, 실행 결과)한 값만 기록합니다.
-- 모든 설정은 수동으로 먼저 수행·검증한 뒤 `scripts/bootstrap-orbstack.sh`로 옮겼고(작업 14), 새 Machine에서 재현됨을 확인했습니다.
+## 2. 핵심 구현과 설계 의도
 
-### 3.2 값의 구분과 출처
+### 2.1 서버 접근: SSH와 방화벽
 
-**출처:** 3.3 요약표의 [관리자료] 값은 기존 Codyssey 관리 자료의 값이며, 그룹 구성·임계값·`monitor.sh` 소유권·로그 형식·테스트 키 문자열은 Owner가 제공한 공식 요구값(작업 16~19)으로 갱신됐습니다. 미션 원문 전체와의 최종 대조는 Owner 검수에서 합니다.
+외부에서 서버로 들어오는 길은 SSH(관리용)와 Agent 포트(서비스용) 두 개뿐이어야 합니다.
 
-| 표시 | 의미 |
-| --- | --- |
-| **[관리자료]** | 기존 Codyssey 관리 자료에 명시된 값. 공식 원문 직접 대조 전 |
-| **[원문 대조 완료]** | 공식 미션 원문과 직접 대조해 일치를 확인한 값 (현재 해당 없음) |
-| **[설계]** | 요구사항에 없고, 이 저장소의 환경 설계상 선택한 값 |
-| **[확인 필요]** | 값이 정해지지 않았거나, 추측하지 않기 위해 비워 둔 항목, 또는 OrbStack 환경에서 동작이 검증되지 않은 항목 |
+- **SSH는 22번 대신 20022번 포트**를 쓰고, **root 원격 로그인을 막았습니다**(`PermitRootLogin no`). 관리자 계정을 직접 노리는 접속을 차단하기 위해서입니다. 설정은 기본 파일을 고치지 않고 별도 조각 파일(`sshd_config.d/10-b4-mission.conf`)에 두었고, 포트를 한 곳에서만 관리하도록 `ssh.socket`을 끄고 `ssh.service`를 상시 실행합니다.
+- **UFW는 들어오는 연결을 기본 차단**하고 TCP 20022·15034만 허용합니다. 원격 관리 중에 스스로 접속을 끊지 않도록 20022 허용 규칙을 먼저 추가한 뒤 방화벽을 켰습니다.
+- 검증: Mac에서 20022 연결 성공, 22·15035 연결 실패([TCP 연결 시험 화면](docs/evidence/screenshots/S1-S2-tcp-connect-2026-11-14.png)). root에 유효한 키를 임시 등록해도 sshd가 `ROOT LOGIN REFUSED`로 거부했습니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)).
 
-원문 대조가 끝나면 해당 행을 [원문 대조 완료]로 바꿉니다. 정확한 로그 형식·임계값·세부 권한 모드(숫자 mode)는 추측해 적지 않습니다.
+### 2.2 사용자·그룹으로 나눈 접근 권한
 
-### 3.3 요구사항 요약표
+세 사용자를 역할에 따라 두 그룹에 배치하고, 디렉터리 권한은 사용자 개인이 아니라 **그룹** 단위로 부여했습니다. 사람이 바뀌어도 그룹 소속만 조정하면 되기 때문입니다.
 
-| 영역 | 요구 값 | 구분 | 비고 |
-| --- | --- | --- | --- |
-| 사용자 | `agent-admin`, `agent-dev`, `agent-test` | [관리자료] | |
-| 그룹 | `agent-common`, `agent-core` | [관리자료] | |
-| 사용자 ↔ 그룹 소속 | `agent-common` = admin·dev·test, `agent-core` = admin·dev (**적용됨**) | [공식 요구] | 작업 16 |
-| SSH 포트 | TCP `20022` | [관리자료] | **적용·검증 완료** (22 미사용) |
-| SSH Root 원격 로그인 | 차단 | [관리자료] | **적용·검증 완료** — `PermitRootLogin no` |
-| SSH 운영 방식 | `ssh.socket` 비활성 + `ssh.service` 상시 실행, 설정은 `/etc/ssh/sshd_config.d/10-b4-mission.conf` | [설계] | 이유: [docs 10.2](docs/orbstack-environment.md#102-운영-방식-결정-socket-비활성--sshservice-상시-실행-설계) |
-| SSH 비밀번호 인증 | 기본값(`yes`) 유지 | [확인 필요] | 공식 요구 여부 확인 |
-| 방화벽 인바운드 | TCP `20022`, `15034`**만** 허용 | [관리자료] | 그 외 인바운드 차단 |
-| 방화벽 아웃바운드 정책 | allow | [설계] | 원문 요구가 있으면 그 값을 따름 → 확인 필요 |
-| `upload_files` 디렉터리 | `agent-common` 그룹 R/W | [관리자료] | 경로·소유자·숫자 mode는 [확인 필요] |
-| `api_keys` 디렉터리 | `agent-core` 그룹 R/W (`root:agent-core 2770`+ACL) | [공식 요구] | `AGENT_KEY_PATH`는 이 디렉터리, 안에 `secret.key`(제공 Agent 요구) |
-| `/var/log/agent-app` | `agent-core` 그룹 R/W | [관리자료] | 소유자·숫자 mode는 [확인 필요] |
-| 환경변수 | `AGENT_HOME`, `AGENT_PORT`, `AGENT_UPLOAD_DIR`, `AGENT_KEY_PATH`, `AGENT_LOG_DIR` | [관리자료] | 각 변수의 값·적용 범위는 [확인 필요] |
-| Agent 기동 성공 기준 | Boot Sequence 5단계 모두 OK → `Agent READY` 출력 → `0.0.0.0:15034` LISTEN | [관리자료] | 실행 사용자·상주 방식은 [확인 필요] |
-| `monitor.sh` 언어 | Bash | [관리자료] | |
-| `monitor.sh` 점검 항목 | 프로세스, 포트, 방화벽, CPU / MEM / DISK | [관리자료] | 임계값 CPU>20/MEM>10/DISK>80 [공식 요구], 로그 형식 공식 |
-| `monitor.sh` 실패 처리 | 프로세스·포트 점검 실패 → `exit 1` / 방화벽 비활성 → `WARNING` | [관리자료] | WARNING 시 종료 코드는 [확인 필요] |
-| 로그 파일 | `/var/log/agent-app/monitor.log` | [관리자료] | 공식 형식 `[시각] PID:… CPU:…% MEM:…% DISK_USED:…%`(작업 18) |
-| 로그 순환 | 최대 10MB, 최대 10개 | [관리자료] | `size 9M`(9 MiB, 십진 10 MB·10 MiB 모두 만족)·활성 1 + 순환본 9 = 최대 10개. 절대 최대 크기 보장 아님 |
-| cron | `agent-admin` 계정으로 매분 실행 | [관리자료] | |
-| Ubuntu 버전 | 24.04 LTS (`ubuntu:noble`) | [설계] | 원문 지정 버전이 있으면 그 값을 따름 → 확인 필요 |
-| Machine 이름 | `b4-lab` | [설계] | |
+```mermaid
+flowchart LR
+    ADMIN["agent-admin<br/>운영 · cron 실행"] --> CORE["agent-core"]
+    DEV["agent-dev<br/>개발"] --> CORE
+    ADMIN --> COMMON["agent-common"]
+    DEV --> COMMON
+    TEST["agent-test<br/>테스트"] --> COMMON
+    COMMON -- "읽기 · 쓰기" --> UP["upload_files"]
+    CORE -- "읽기 · 쓰기" --> KEY["api_keys"]
+    CORE -- "읽기 · 쓰기" --> LOGD["/var/log/agent-app"]
+```
 
-### 3.4 체크리스트
+계정마다 실제로 파일을 만들고 지워 본 최종 결과입니다([2026-11-14 회귀 기록](docs/evidence/task22-closeout-regression.txt) `## RW matrix`).
 
-#### 0) 환경 준비
-- [x] [설계] `orb create ubuntu:noble b4-lab`으로 Machine 생성 (2026-11-11)
-- [x] `uname -m`(x86_64), `/etc/os-release`(24.04.5 LTS), `python3 --version`(3.12.3), PID 1(systemd), `sudo -n true`, `systemctl --version`(255) 확인 → [검증 기록](docs/orbstack-environment.md#9-기본-실행환경-사전검증-기록)
-- [x] 제공 Agent 바이너리: ELF 64-bit x86-64, 동적 라이브러리 해석 확인, SHA256 기록(작업 17). Python 버전 요구는 없음(독립 실행 파일)
+| 계정 | upload_files | api_keys | /var/log/agent-app | `monitor.sh` 실행 | sudo |
+|---|---|---|---|---|---|
+| agent-admin | 읽기·쓰기 | 읽기·쓰기 | 읽기·쓰기 | 가능 (그룹 권한) | `ufw status` 한 명령만 |
+| agent-dev | 읽기·쓰기 | 읽기·쓰기 | 읽기·쓰기 | 가능 (소유자) | 없음 |
+| agent-test | 읽기·쓰기 | 거부 | 거부 | 거부 | 없음 |
 
-#### 1) 사용자 / 그룹
-- [x] [관리자료] 사용자 `agent-admin`, `agent-dev`, `agent-test` 생성 (홈 `750`, 비밀번호 잠김, sudo 없음. 예외: `agent-admin`은 `ufw status` 한 명령만 sudo 허용 — 작업 19)
-- [x] [관리자료] 그룹 `agent-common`(GID 1000), `agent-core`(GID 1001) 생성
-- [x] 사용자별 그룹 소속 설정 — **공식 구성**(작업 16): `agent-common` = admin·dev·test, `agent-core` = admin·dev
-- [x] 증빙: `id agent-admin`, `id agent-dev`, `id agent-test`, `getent group agent-common agent-core`
+이 결과를 만들기 위해 세 가지 장치를 함께 썼습니다.
 
-#### 2) 디렉터리 / 파일 권한
-- [x] 설계 및 ACL 실측 후 **적용 완료**(작업 8, [승인된 실습 설계]): [docs/b4-1-permission-plan.md](docs/b4-1-permission-plan.md)
-- [x] [관리자료] `upload_files` — `agent-common` R/W: `/opt/agent-app/upload_files` `agent-admin:agent-common 2770`+ACL (경로·mode는 [승인된 실습 설계], 원문 확인 필요)
-- [x] [관리자료] `api_keys` — `agent-core` R/W: `/opt/agent-app/api_keys` `root:agent-core 2770`+ACL (경로·mode는 [승인된 실습 설계], 원문 확인 필요)
-- [x] [관리자료] `/var/log/agent-app` — `agent-core` R/W: `root:agent-core 2770`+ACL (mode는 [승인된 실습 설계], 원문 확인 필요)
-- [x] 그룹 외 사용자가 접근할 수 없는지 확인 (`sudo -u`로 agent-dev/agent-test 거부 실측)
-- [x] 증빙: `ls -ld`, `stat`, `getfacl` ([권한 설계 11장](docs/b4-1-permission-plan.md))
+- **그룹 권한 `2770`** — 소유자와 그룹만 읽기·쓰기·진입할 수 있고 그 밖의 사용자는 아무것도 할 수 없습니다.
+- **setgid(`2770`의 앞자리 2)** — 디렉터리 안에 새로 만든 파일이 만든 사람의 개인 그룹이 아니라 디렉터리의 그룹(`agent-core` 등)을 물려받습니다.
+- **기본 ACL** — 사용자의 umask(보통 `022`)가 그룹 쓰기 권한을 지워 버리는 문제를 막아, 새 파일도 그룹 구성원이 계속 수정할 수 있게 합니다.
 
-#### 3) SSH
-상세 절차·결과: [docs 10장](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록) (2026-11-11)
+**최소 권한 sudoers.** `ufw status`는 root만 읽을 수 있는데, 모니터링 계정에 전체 sudo를 주면 방화벽을 끄는 것까지 가능해집니다. 그래서 `agent-admin`에게 **인수까지 정확히 `/usr/sbin/ufw status` 하나**만 비밀번호 없이 허용했습니다. `ufw status verbose`, `ufw disable`, 다른 명령은 모두 거부되는 것을 확인했습니다([config/sudoers-agent-admin-ufw-status](config/sudoers-agent-admin-ufw-status)).
 
-- [x] openssh-server 설치 (`1:9.6p1-3ubuntu13.20`)
-- [x] [설계] `ssh.socket` 비활성, `ssh.service` 활성 — 포트를 `sshd_config` 한 곳에서 관리
-- [x] [관리자료] `Port 20022` (`/etc/ssh/sshd_config.d/10-b4-mission.conf`)
-- [x] [관리자료] Root 원격 로그인 차단 (`PermitRootLogin no`)
-- [x] `sudo sshd -t` 문법 검사 후 서비스 기동
-- [x] 증빙: `ss -tlnp` → `0.0.0.0:20022`, `[::]:20022`만 LISTEN, 22 없음
-- [x] 증빙: Mac → `ssh -p 20022`로 Ubuntu sshd 접속 성공 (IP, `b4-lab.orb.local` 모두)
-- [x] 증빙: Mac → Machine IP `:22` Connection refused
-- [x] 증빙: root에 유효 키를 임시 등록해도 거부, sshd 로그 `ROOT LOGIN REFUSED` → 설정에 의한 차단 (임시 키 제거 완료)
-- [x] OrbStack 관리 SSH(`ssh b4-lab@orb`, `orb -m`)와 구분해 증빙, 관리 경로 유지 확인 ([docs 5장](docs/orbstack-environment.md#5-orbstack-내부-ssh-vs-미션-ssh))
-- [x] `orb restart b4-lab` 후 설정 유지 확인
-- [ ] [확인 필요] `agent-*` 사용자의 SSH 접속 방식 (현재 비밀번호 잠금·키 없음 = 접속 불가, 원문 확인 후 결정)
-- [ ] [확인 필요] `PasswordAuthentication` 공식 요구 여부
+### 2.3 환경변수 기반 Agent 실행 환경
 
-#### 4) 방화벽 (UFW)
-- [x] ufw 설치 (`0.36.2`)
-- [x] [관리자료] `20022/tcp` 허용 — 활성화 전에 먼저 추가
-- [x] [관리자료] `15034/tcp` 허용
-- [x] [관리자료] 그 외 인바운드 차단 (default deny incoming)
-- [x] UFW 활성화 (IPv4/IPv6 모두 규칙 적용)
-- [x] 증빙: `sudo ufw status verbose` ([11장](docs/orbstack-environment.md#11-ufw-방화벽-구성-및-검증-기록))
-- [x] OrbStack Machine에서 UFW가 실제로 패킷을 차단·허용하는지 검증 — Machine IP 기준 PASS (15035 활성화 전 접속 성공 → 후 차단)
-- [x] `orb restart b4-lab` 후 UFW 자동 복원 및 허용·차단 재검증 PASS ([11.7](docs/orbstack-environment.md#117-재시작-후-복원-검증-작업-5-1)). 단 이는 OrbStack Machine 재시작 범위이며 Mac 재부팅·OrbStack 앱 재시작은 미검증
+Agent가 요구하는 다섯 개 환경변수(`AGENT_HOME`, `AGENT_PORT`, `AGENT_UPLOAD_DIR`, `AGENT_KEY_PATH`, `AGENT_LOG_DIR`)를 `/etc/default/agent-app` 한 파일에 모았습니다([예시](config/etc-default-agent-app.example)). 로그인 셸 설정(`.bashrc` 등)에 두지 않은 이유는, 그 값이 대화형 로그인에만 적용되고 cron이나 다른 실행 경로에는 전달되지 않기 때문입니다. 대신 Agent 실행 명령과 `monitor.sh`가 이 파일을 **명시적으로 읽습니다.**
 
-#### 5) 환경변수
-- [x] `AGENT_HOME`, `AGENT_PORT`, `AGENT_UPLOAD_DIR`, `AGENT_LOG_DIR` 정의 — `/etc/default/agent-app`, 값은 [승인된 실습 설계]/[관리자료](원문 대조 필요)
-- [x] `AGENT_KEY_PATH=/opt/agent-app/api_keys`(디렉터리), `api_keys/secret.key` 내용은 공식 실습 문자열 `agent_api_key_test` 한 줄(`root:agent-core 0640`; 실제 비밀키 아님). 제공 Agent 실행은 PENDING
-- [x] 환경변수를 실제 Agent가 사용하는지 검증 — 작업 17: Agent가 `AGENT_KEY_PATH`를 디렉터리로 검증(과제 설명의 `t_secret.key` 파일 경로는 거부됨)
-- [x] 변수 값·적용 위치: 파일 `/etc/default/agent-app`을 Agent 실행·`monitor.sh`가 명시 로드(작업 17·18). 로그인 셸에는 자동 적용되지 않음
-- [x] 증빙: Agent·`monitor.sh` 실행 시 값 확인([본환경 회귀 출력](docs/evidence/task21-b4-lab-regression.txt) `## env`). 화면 캡처 확보(S4, 2026-11-17)
+제공 Agent는 `agent-admin` 계정으로 실행했고, Boot Sequence 5단계가 모두 `[OK]`인 뒤 `Agent READY`를 출력하고 `0.0.0.0:15034`에서 연결을 기다렸습니다([S5-A 화면](docs/evidence/screenshots/S5-A-agent-boot-2026-11-17.png)).
 
-#### 6) Agent(제공 Python 앱) 기동
-- [x] 제공 앱을 **수정하지 않고** 그대로 배치 (`/opt/agent-app/bin/`, `root:agent-core 0750`, SHA256 일치)
-- [x] 실행 사용자·명령: `agent-admin`이 `/etc/default/agent-app`을 명시 로드해 수동 실행([수행 내역서 §2.5](docs/b4-1-final-evidence.md)). 상주 방식(systemd 등)은 이번 범위 밖
-- [x] [관리자료] Boot Sequence 5단계 모두 OK (작업 17)
-- [x] [관리자료] `Agent READY` 출력 (작업 17)
-- [x] [관리자료] `0.0.0.0:15034` LISTEN — `ss -tlnp | grep 15034`, 소유 PID = Agent 자식 프로세스 (작업 17·18)
-- [x] 증빙: 기동 로그·`ss` 결과([회귀 출력](docs/evidence/task21-b4-lab-regression.txt) `## agent run`). 화면 캡처 확보(S5, 2026-11-17)
+> **과제 설명과 실제 Agent의 차이.** 과제 설명에는 `AGENT_KEY_PATH`가 키 파일 경로(`…/api_keys/t_secret.key`)로 적혀 있었지만, 제공 Agent는 이 값을 거부하고 **디렉터리** `/opt/agent-app/api_keys`와 그 안의 `secret.key`를 요구했습니다. 실행 파일의 검증 결과를 기준으로 삼았고, 세 차례의 시도 기록은 [수행 내역서 §3](docs/b4-1-final-evidence.md#3-공식-설명과-제공-agent의-차이-증빙으로-보존)에 남겼습니다. 키 파일 내용은 공식 실습 문자열이며 실제 비밀키가 아닙니다.
 
-#### 7) `monitor.sh` (Bash)
-- [x] Bash로 작성, `bash -n` 문법 검사 PASS → [bin/monitor.sh](bin/monitor.sh), 상세 [docs/b4-1-monitor.md](docs/b4-1-monitor.md)
-- [x] [관리자료] 점검: Agent 프로세스 — `AGENT_PROCESS_PATTERN=^/opt/agent-app/bin/agent-app-linux-x86`, 실제 Agent(부모·자식 PID) 판정 PASS(작업 18)
-- [x] [관리자료] 점검: 포트(15034 LISTEN) — 미LISTEN·바인딩·소유 PID 일치/불일치/확인 불가 판정. 실제 Agent로 소유 PID 일치 확인(작업 18)
-- [x] [관리자료] 점검: 방화벽 상태 — 구현. `agent-admin`이 `sudo -n /usr/sbin/ufw status`(최소 권한 sudoers)로 실제 상태 판정: 활성 OK / 비활성 WARNING(exit 0 유지) / 권한 거부 UNKNOWN (작업 19)
-- [x] [관리자료] 점검: CPU / MEM / DISK 사용량 — 수집·계산 PASS, 경고 임계값 CPU>20% / MEM>10% / DISK>80%(공식, 경계 `>` 엄격)
-- [x] [관리자료] 프로세스·포트 점검 실패 시 `exit 1` (설정·수집 오류는 exit 2, 방화벽 WARNING은 exit 0 유지)
-- [x] [관리자료] 방화벽 비활성 시 `WARNING` 출력 — 실제 UFW 비활성 상태에서 검증 PASS(테스트 Machine, 작업 19; 본환경에서는 비활성화하지 않음)
-- [x] 배치 경로·소유자·권한: `/opt/agent-app/bin/monitor.sh` `agent-dev:agent-core 0750`(공식, 작업 16; cron 계정 `agent-admin`은 `agent-core` 그룹 권한으로 실행). 출력 형식은 임시 형식
-- [x] 증빙: 정상(exit 0, Agent 실행 중) / 프로세스 중지(exit 1) 실측(작업 18). 방화벽 비활성 WARNING도 실측(작업 19)
+## 3. `monitor.sh` 동작 원리
 
-#### 8) 로그
-- [x] [관리자료] `/var/log/agent-app/monitor.log`에 기록 — 스크립트가 직접 append(cron 리디렉션 비의존), `agent-admin:agent-core 0660`, 3회 누적·터미널과 동일 PASS ([상세](docs/b4-1-monitor.md#21-monitorlog-누적-기록-작업-11)). cron 환경 실측·Agent 정상 기록은 PENDING
-- [x] [관리자료] 최대 10MB / 최대 10개로 순환 — logrotate `size 9M`(9 MiB, 십진 10 MB·10 MiB 모두 만족), 활성 1 + 순환본 9 = 최대 10개, 일 1회 검사라 엄격한 최대 크기 보장은 아님(작업 20: 서비스 순환·13회 연속·동시 실행 무손실 PASS, 타이머 2026-11-14 실행·성공 확인, 실제 순환은 로그 9 MiB 도달 시) ([상세](docs/b4-1-log-rotation.md)). 검사는 일 1회라 **엄격한 최대 크기 보장은 아님**. 실제 크기 도달 순환은 테스트 Machine에서 입증, 크기·개수의 원문 대조는 Owner 검수
-- [x] `agent-admin`이 로그에 쓸 수 있는지 확인 — 실제 cron 세션에서도 확인(작업 13·18)
-- [x] 로그 라인 형식 — 공식 `[YYYY-MM-DD HH:MM:SS] PID:… CPU:…% MEM:…% DISK_USED:…%`(작업 18). 이전 상세 로그는 같은 파일에 그대로 남아 두 형식이 공존
-- [x] 증빙: `tail` 결과(확보: 3회 실행 후 로그, [상세](docs/b4-1-monitor.md#52-monitorlog-기록-테스트-작업-11-실측)), 순환 설정 내용(적용: `/etc/logrotate.d/agent-app`, [config/etc-logrotate.d-agent-app](config/etc-logrotate.d-agent-app))
+[bin/monitor.sh](bin/monitor.sh)는 이 미션에서 직접 작성한 핵심 프로그램입니다. 한 번 실행될 때마다 아래 순서로 서버 상태를 점검하고, 결과를 터미널에 자세히 출력한 뒤 로그에 한 줄을 남기고, 종료 코드로 판정 결과를 알립니다.
 
-#### 9) cron
-- [x] [관리자료] `agent-admin` 계정의 crontab에 매분(`* * * * *`) `monitor.sh` 등록 ([cron 기록](docs/b4-1-cron.md))
-- [x] cron 서비스 동작 확인 (`cron 3.0pl1-184ubuntu2`, enabled·active, `agent-admin` 세션 정상 개설)
-- [x] 절대 경로 사용, 환경변수는 스크립트가 `/etc/default/agent-app`을 직접 로드(cron 환경에는 `AGENT_*` 없음을 관찰로 확인)
-- [x] 증빙: `sudo crontab -u agent-admin -l`, 매분 로그 줄 수 증가(공식 형식 1줄/실행) — [수행 내역서 §2.11](docs/b4-1-final-evidence.md)
+```mermaid
+flowchart TD
+    START["시작<br/>필수 명령 확인 · ss · pgrep · df · awk"] --> ENV{"/etc/default/agent-app<br/>읽기 가능?"}
+    ENV -- "아니오" --> E2["ERROR<br/>exit 2 · 로그 기록 없음"]
+    ENV -- "예" --> CFG["환경변수 로드 · 값 검증<br/>monitor.log 쓰기 준비"]
+    CFG -- "설정 오류" --> E2
+    CFG --> P["A. 프로세스<br/>패턴과 일치하는 Agent PID 찾기"]
+    P --> T["B. 포트<br/>0.0.0.0:15034 LISTEN · 소켓 소유 PID 대조"]
+    T --> F["C. 방화벽<br/>sudo -n ufw status"]
+    F --> R["D. 자원<br/>CPU · MEM · DISK 임계값 비교"]
+    R --> W["monitor.log에 공식 형식 1줄 추가"]
+    W --> V{"판정"}
+    V -- "FAIL 또는 PENDING이 있음" --> X1["UNHEALTHY · exit 1"]
+    V -- "그 외 ERROR가 있음" --> X2["MONITOR_ERROR · exit 2"]
+    V -- "그 외" --> X0["HEALTHY · exit 0<br/>WARNING · UNKNOWN은 허용"]
+```
 
-#### 10) 마무리
-- [x] 수동 설정을 `scripts/bootstrap-orbstack.sh`로 재현 가능하게 정리 (작업 14, [복구 자동화](docs/b4-1-recovery.md))
-- [x] 새 Machine(`b4-recovery-test`)에서 bootstrap 실행 → 재검증 PASS(`b4-lab`과 동일, 반복 실행 안전). Agent는 수동 배포·실행 검증(작업 17·18)
-- [x] 제출 수행 내역서·증빙 목록 정리 → [b4-1-final-evidence.md](docs/b4-1-final-evidence.md) (공식 제출 원문은 미확인; 화면 캡처 S1~S10은 Owner가 촬영해 모두 등록됨, 목록은 §4)
-- [x] B4-2에서 사용할 값(Machine 이름, 사용자, 포트, `monitor.sh` 경로) 기록 → [b4-2-environment-handoff.md](docs/b4-2-environment-handoff.md)
+각 점검은 결과를 아래 여섯 단계 중 하나로 남기고, 마지막에 종합 판정을 내립니다.
 
-## 4. 교육장 Mac 초기화 후 복구 (요약)
+| 판정 | 의미 | 대표 상황 | 종료 코드 |
+|---|---|---|---|
+| `OK` | 정상 | 프로세스·포트 확인, UFW 활성 | 영향 없음 |
+| `WARNING` | 주의가 필요하지만 서비스는 동작 | UFW 비활성, 자원 사용률 임계값 초과 | 영향 없음 |
+| `UNKNOWN` | 권한 문제로 확인하지 못함 | `ufw status` 권한 거부 | 영향 없음 |
+| `FAIL` | 확인된 장애 | Agent 프로세스 없음, 15034 LISTEN 없음, 다른 프로세스가 포트 점유 | **1** |
+| `PENDING` | 정상이라고 확인할 수 없음 | 소켓 소유 PID가 보이지 않음, IPv6 와일드카드만 LISTEN | **1** |
+| `ERROR` | 점검 도구 자체의 문제 | 설정 누락, 명령 실패, 로그 쓰기 실패 | **2** |
 
-**"상태의 원본은 이 GitHub 저장소"** 입니다. Mac 쪽에서는 sudo를 쓰지 않고, 필요한 권한 작업은 Machine 안에서만 수행합니다. 자세한 설명·검증 결과는 [docs/b4-1-recovery.md](docs/b4-1-recovery.md).
+### 설계 포인트
 
-| | 초기화로 사라짐 | GitHub로 재현됨 |
+**프로세스와 포트를 함께, 그리고 PID로 연결해 확인합니다.** 프로세스가 떠 있어도 포트를 열지 못했을 수 있고, 15034가 LISTEN 중이어도 Agent가 아닌 다른 프로그램이 그 포트를 잡고 있을 수 있습니다. 그래서 `pgrep`으로 찾은 Agent PID 목록 안에 `ss`가 보여 주는 LISTEN 소켓의 소유 PID가 들어 있을 때만 `OK`로 판정합니다. 실제 Agent는 부모·자식 두 프로세스로 실행되고 소켓은 자식이 갖고 있어서, 두 PID를 모두 찾은 뒤 대조합니다. 소유 PID를 볼 수 없으면 정상으로 추정하지 않고 `PENDING`으로 남깁니다.
+
+**자원 임계값은 반올림 전 값으로 비교합니다.** CPU > 20%, MEM > 10%, DISK_USED > 80%를 초과하면 `WARNING`입니다. 비교는 엄격한 `>`이므로 정확히 20.0%는 정상이고, 화면에 20.0%로 표시되더라도 실제 값이 20.04%이면 경고합니다. CPU는 `/proc/stat`을 1초 간격으로 두 번 읽어 그 차이로, MEM은 `/proc/meminfo`의 `MemAvailable`로, DISK는 `df`의 사용량으로 계산합니다.
+
+**WARNING과 FAIL은 다릅니다.** 방화벽이 꺼졌거나 CPU가 높은 것은 위험 신호이지만 Agent는 여전히 응답할 수 있으므로 종료 코드를 바꾸지 않습니다. 반면 프로세스나 포트를 확인하지 못하면 서비스가 동작한다고 말할 수 없으므로 `exit 1`입니다.
+
+**종료 코드에는 우선순위가 있습니다.** `1`(서비스 이상)이 `2`(점검 도구 이상)보다 우선합니다. 예를 들어 로그 쓰기에 실패했더라도 Agent가 죽어 있다면, 더 중요한 사실인 "서비스 장애"를 종료 코드로 알립니다.
+
+**터미널 출력과 로그 기록의 역할이 다릅니다.** 터미널에는 점검 항목마다 상세한 판정 줄이 나오고, `monitor.log`에는 실행 한 번에 정확히 한 줄만 공식 형식으로 추가됩니다.
+
+```text
+[2026-11-18 16:20:45] PID:180047 CPU:4.2% MEM:4.0% DISK_USED:0.2%
+[2026-11-18 16:25:33] PID:N/A CPU:0.0% MEM:3.3% DISK_USED:0.2%
+```
+
+Agent가 없으면 PID 자리에 값을 지어내지 않고 `N/A`를 씁니다. 로그 파일은 실행이 끝날 때 한 번만 열어 한 줄을 쓰고 닫기 때문에, logrotate가 그 사이에 파일 이름을 바꾸더라도 기록이 끊기거나 둘로 나뉘지 않습니다. 비밀값(`AGENT_KEY_PATH`의 값)은 출력하지도 기록하지도 않습니다.
+
+**cron 실행을 위해 환경변수를 직접 읽습니다.** cron은 로그인 셸을 거치지 않으므로 `AGENT_*` 변수가 없는 환경에서 실행됩니다. 실제로 cron 환경에 변수가 없다는 것을 관찰한 뒤, 스크립트가 시작할 때 `/etc/default/agent-app`을 직접 읽고 `PATH`도 고정하도록 했습니다. 덕분에 사람이 실행하든 cron이 실행하든 같은 결과가 나옵니다.
+
+## 4. 실행 및 검증 결과
+
+아래 화면은 모두 Owner가 교육장 Mac에서 `b4-lab`을 대상으로 실행하고 촬영한 원본입니다. 전체 화면 20장과 화면별로 증명하는 범위·증명하지 않는 범위는 [화면 증빙 안내](docs/evidence/screenshots/README.md)에 정리했습니다.
+
+### 4.1 Agent 기동과 포트 LISTEN
+
+![S5-B Agent 프로세스와 LISTEN](docs/evidence/screenshots/S5-B-agent-listen-2026-11-17.png)
+
+Agent 프로세스 두 개(`88567`, `88568`)가 실행 중이고, `0.0.0.0:15034` LISTEN 소켓의 소유 PID `88568`이 그중 하나입니다. `monitor.sh`가 포트를 점검할 때 바로 이 관계를 확인합니다.
+
+### 4.2 정상 상태와 장애 상태 비교
+
+같은 `agent-admin` 계정으로 Agent 실행 중에 한 번, Agent를 종료한 뒤에 한 번 `monitor.sh`를 실행했습니다. 이때 운영 로그 대신 임시 로그 파일을 사용했습니다.
+
+| 점검 | Agent 실행 중 (S6-A) | Agent 종료 후 (S6-B) |
 |---|---|---|
-| 내용 | 기존 Machine과 그 안의 데이터(`monitor.log`·순환본, 업로드 파일, 저장소에 없는 수동 변경), 사용자 비밀번호, Mac의 SSH 키쌍, push하지 않은 로컬 커밋 | OrbStack Machine 생성, SSH 20022·Root 차단, UFW, 사용자·그룹·소속, `/opt/agent-app` 권한·ACL, 환경변수 파일, `monitor.sh`, `monitor.log` 권한, logrotate, `agent-admin` cron |
-| 복구 불가(저장소에 없음) | SSH 개인키·API 키·비밀번호, **제공 Agent 바이너리·ZIP**(수동 배포, 파일명·해시·방법만 기록) | |
+| PROCESS | `OK` pid=[180046 180047] | `FAIL` 일치하는 프로세스 없음 |
+| PORT | `OK` 소유 PID 180047 일치 | `FAIL` 15034 LISTEN 없음 |
+| FIREWALL | `OK` ufw active | `OK` ufw active |
+| CPU · MEM · DISK | 4.2% · 4.0% · 0.2% `OK` | 0.0% · 3.3% · 0.2% `OK` |
+| 로그 기록 | `PID:180047` | `PID:N/A` |
+| **결과** | **`HEALTHY` · exit 0** | **`UNHEALTHY` · exit 1** (fail=2) |
 
-**절차 A — 처음 쓰는 Mac에서 새 Machine 구성**
+![S6-A monitor.sh HEALTHY](docs/evidence/screenshots/S6-A-monitor-healthy-2026-11-18.png)
 
-```bash
-git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git && cd Codyssey_B4-1
-scripts/bootstrap-orbstack.sh all          # = create + apply + verify (소요 약 1분 + cron 확인 대기)
-# 단계별: create → apply → verify --wait-cron 240
+![S6-B monitor.sh UNHEALTHY](docs/evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png)
+
+방화벽과 자원 상태는 Agent 유무와 관계없이 독립적으로 판정되고, 종료 코드는 프로세스·포트 결과에 따라 달라진다는 것을 두 화면에서 확인할 수 있습니다. 방화벽이 꺼졌을 때의 `WARNING`(exit 0 유지)은 운영 Machine의 방화벽을 끄지 않기 위해 별도 테스트 Machine에서 실제 `ufw disable`로 검증했습니다([monitor 기록 작업 19](docs/b4-1-monitor.md#작업-19-ufw-상태-점검과-최소-권한)). 임계값 경계 시험은 [S7 화면](docs/evidence/screenshots/README.md#s7--자원-사용률임계값-2026-11-18)에 있습니다.
+
+### 4.3 cron 매분 자동 실행
+
+![S9 cron 자동 실행](docs/evidence/screenshots/S9-cron-2026-11-18.png)
+
+cron 서비스가 `active`이고, `agent-admin`의 crontab에 매분(`* * * * *`) `monitor.sh`가 등록되어 있으며, 운영 `monitor.log`에 약 1분 간격으로 공식 형식 기록이 쌓이고 있습니다. `PID:N/A`는 촬영 시점에 Agent가 실행 중이 아니었다는 뜻입니다.
+
+### 4.4 로그 순환 정책
+
+![S10-B logrotate 검증](docs/evidence/screenshots/S10-B-logrotate-verification-2026-11-18.png)
+
+요구사항은 "로그 최대 10MB, 최대 10개"입니다. 10MB를 10,000,000 B와 10 MiB 중 어느 쪽으로 읽어도 넘지 않도록 **9 MiB(`size 9M`)에서 순환**하고, 활성 파일 1개와 순환본 9개(`rotate 9`)로 **최대 10개**를 유지합니다. 화면에서 `logrotate.timer`가 매일 0시에 성공적으로 실행되었고, `logrotate -d`(변경 없는 시험 모드)가 이 정책을 인식하며 현재 로그는 임계값 미만이라 순환이 필요 없다고 판단한 것을 볼 수 있습니다. 실제 순환 동작(크기 경계, 10개 유지, 순환 중 기록 손실 없음)은 테스트 Machine에서 검증했습니다([로그 순환 기록](docs/b4-1-log-rotation.md)). 정책 화면은 [S10-A](docs/evidence/screenshots/S10-A-logrotate-config-2026-11-18.png)입니다.
+
+## 5. 실행 환경과 재현 방법
+
+### 5.1 왜 OrbStack Linux Machine인가
+
+교육장 Mac에서는 `sudo`를 쓸 수 없고 Mac 자체가 주기적으로 초기화됩니다. 그래서 Mac에는 아무 설정도 하지 않고, OrbStack으로 띄운 Ubuntu Linux Machine 안에서만 root 권한 작업을 합니다. Docker 컨테이너는 보통 systemd가 없고 재생성하면 상태가 사라지므로, sshd·UFW·cron·사용자 권한처럼 **오래 실행되는 서버의 운영 설정**을 실습하기에는 시스템 전체를 가진 Linux Machine이 맞다고 판단했습니다([환경 문서 §3](docs/orbstack-environment.md#3-docker-container-vs-linux-machine)).
+
+Mac이 초기화되면 Machine도 사라질 수 있으므로, 상태의 원본은 이 GitHub 저장소입니다. 손으로 먼저 설정·검증한 내용을 `scripts/bootstrap-orbstack.sh`로 옮겼고, 새 Machine(`b4-recovery-test`)에서 실행해 `b4-lab`과 같은 상태가 재현되는 것을 확인했습니다. 두 번 실행해도 결과가 같고(`changed=0`), 기존 로그·다른 crontab 항목은 지우지 않습니다.
+
+### 5.2 복구 절차
+
+```mermaid
+flowchart TD
+    A["Mac에서 저장소 clone"] --> B{"b4-lab Machine이 있는가?"}
+    B -- "없음" --> C["bootstrap-orbstack.sh all<br/>create → apply → verify"]
+    B -- "있음" --> D["bootstrap-orbstack.sh check --no-run<br/>상태 변경 없이 단계별 OK / DIFF"]
+    D -- "diff=0" --> OK["설정 복구 불필요"]
+    D -- "차이 있음" --> E["bootstrap-orbstack.sh apply --allow-existing<br/>차이 나는 단계만 복구"]
+    E --> D
+    C --> M["수동 준비: 제공 Agent 배치 · SSH 키"]
+    OK --> M
 ```
 
-**절차 B — 이미 구성된 Machine 점검·복구**
-
 ```bash
-scripts/bootstrap-orbstack.sh check                    # 지속 상태 변경 없음: 단계별 OK/DIFF (--no-run: monitor.sh도 실행 안 함)
-scripts/bootstrap-orbstack.sh apply --allow-existing   # 차이가 있는 단계만 복구(기존 로그·다른 crontab 항목 보존, 삭제 없음)
+git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git
+cd Codyssey_B4-1
+
+# 새 Machine: 생성 → 설정 적용 → 검증(SSH 배너, UFW 허용/차단, 임시 로그로 monitor.sh 1회 실행)
+scripts/bootstrap-orbstack.sh all
+
+# 이미 있는 Machine: 먼저 상태를 바꾸지 않는 점검부터
+scripts/bootstrap-orbstack.sh check --no-run
+scripts/bootstrap-orbstack.sh apply --allow-existing   # 차이가 확인된 경우에만
 ```
 
-- 다른 이름의 Machine: `--machine NAME`. 기존 `b4-lab`을 삭제·초기화하는 기능은 없습니다.
-- SSH는 서비스를 재시작하기 **전에** `sshd -t`·`sshd -T`로 검증하고, 충돌(예: `00-*.conf`의 `PermitRootLogin yes`, `Port 22`)이 있으면 조각을 원복한 채 중단합니다(작업 14-1).
-- 반복 실행해도 같은 결과(idempotent)이며, 단계가 실패하면 그 단계에서 멈춥니다.
-- 상세: [환경 문서 7장](docs/orbstack-environment.md#7-교육장-mac-초기화-후-복구-흐름).
+- `apply`는 B4-1 데이터가 이미 있는 Machine에서는 `--allow-existing` 없이 실행을 거부합니다. 실수로 기존 환경을 덮어쓰지 않기 위한 보호 장치입니다.
+- SSH 설정을 바꿀 때는 서비스를 재시작하기 전에 `sshd -t`·`sshd -T`로 먼저 검증하고, 충돌이 있으면 원래 설정으로 되돌린 채 멈춥니다.
+- 다른 이름의 Machine은 `--machine NAME`으로 지정합니다. 기존 Machine을 삭제하거나 초기화하는 기능은 없습니다.
+- **저장소로 복구되지 않는 것:** 제공 Agent 실행 파일(`/opt/agent-app/bin/agent-app-linux-x86`, `root:agent-core 0750`, 해시와 배치 방법은 [Agent 실행 기록](docs/b4-1-agent-runtime.md)), Mac의 SSH 키, 이전 Machine에 쌓인 `monitor.log` 이력. 스크립트는 비밀정보를 만들거나 저장하지 않습니다.
+- cron 동작은 `monitor.log` 줄 수가 1분에 1줄씩 늘어나는지로 확인합니다. `verify --wait-cron` 옵션은 공식 로그 형식 도입 전의 `trigger=cron` 문자열을 세는 방식이어서 현재 형식에서는 쓰지 않습니다.
 
-## 5. B4-1과 B4-2의 관계
+상세 절차와 재구축 검증 결과는 [복구 자동화 문서](docs/b4-1-recovery.md)에 있습니다.
 
-- B4-2 저장소: https://github.com/hyun02063185-AX-beginner/Codyssey_B4-2
+## 6. 저장소 구조
 
-| 구분 | B4-1 | B4-2 |
-| --- | --- | --- |
-| 역할 | Linux 서버 기본 환경 **구축** | B4-1 환경을 **재사용**하여 다음 미션 수행 |
-| 산출물 | 설정된 Ubuntu Machine + `monitor.sh` + 재현 스크립트 + 문서 | B4-1 산출물 위에서 진행 |
-| 의존성 | 없음 | B4-1 결과(Linux 환경, `monitor.sh`)에 의존 |
+```text
+Codyssey_B4-1/
+├── bin/
+│   └── monitor.sh                   # 점검 스크립트 원본 → /opt/agent-app/bin/monitor.sh (agent-dev:agent-core 0750)
+├── config/                          # Machine에 설치되는 설정 원본 (비밀정보 없음)
+│   ├── sshd-b4-mission.conf         # Port 20022, PermitRootLogin no
+│   ├── sudoers-agent-admin-ufw-status
+│   ├── etc-default-agent-app.example
+│   ├── crontab-agent-admin.example
+│   └── etc-logrotate.d-agent-app
+├── scripts/
+│   ├── bootstrap-orbstack.sh        # (Mac) 생성·점검·적용·검증 진입점
+│   ├── machine-setup.sh             # (Machine 안, root) 단계별 check / apply
+│   └── monitor-cron.sh              # agent-admin crontab 항목 관리
+└── docs/
+    ├── b4-1-final-evidence.md       # 요구사항 수행 내역서
+    ├── peer-review.md               # 동료평가 안내서
+    ├── evidence/                    # 화면 증빙 20장, 회귀 출력 원본
+    ├── learning/                    # 0~7강 학습자료
+    └── b4-1-*.md 외                  # 기술별 상세 기록
+```
 
-- **B4-2는 B4-1의 Linux 환경과 `monitor.sh`를 재사용합니다.** 따라서 B4-1 설정은 반드시 재현 가능해야 합니다.
-- Mac 초기화로 Machine이 사라져도 `bootstrap-orbstack.sh`로 B4-1 종료 시점 상태를 복구할 수 있어야 B4-2를 이어갈 수 있습니다.
-- B4-1에서 정한 값(Machine 이름 `b4-lab`, Ubuntu 24.04, 사용자명, 포트, `monitor.sh` 경로 등)은 B4-2에서 바꾸지 않는 것을 원칙으로 하며, 변경 시 이 README에 기록합니다.
+## 7. 구현 범위와 한계
+
+- **제공 Agent는 수정하지 않았습니다.** Agent가 요구하는 계정·권한·환경변수·포트 조건을 Linux 환경 쪽에서 맞췄습니다.
+- **Agent는 상주 서비스가 아닙니다.** 검증할 때 `agent-admin`이 수동으로 실행했고 systemd 서비스로 등록하지 않았습니다. 따라서 평소 운영 로그에는 `PID:N/A`가 기록되는 것이 정상입니다.
+- **cron이 자동 실행하는 대상은 `monitor.sh`뿐입니다.** cron은 Agent를 띄우거나 logrotate를 실행하지 않습니다.
+- **logrotate는 엄격한 실시간 크기 제한이 아닙니다.** 크기는 하루 한 번 검사되므로 그 사이 9 MiB를 넘을 수 있습니다. 하루 증가량(약 100 KB)을 고려해 순환 직전 최대 크기가 10 MB를 넘지 않도록 9 MiB를 골랐습니다.
+- **운영 Machine에서는 로그 순환이 아직 일어나지 않았습니다.** 기록 시점의 로그 크기가 임계값(9 MiB)의 4%에도 못 미쳐 순환하지 않는 것이 정상이며, 강제 순환도 하지 않았습니다. 실제 순환 동작은 테스트 Machine에서 검증했습니다.
+- **SSH 배너 확인과 로그인 인증은 서로 다른 검증입니다.** 화면 증빙(S1)은 20022에서 OpenSSH 배너가 응답하는 것까지를 보여 줍니다. 실제 키 로그인 성공은 Machine 기본 사용자로 확인한 텍스트 기록입니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)). `agent-*` 계정은 비밀번호가 잠겨 있고 SSH 키가 없어 원격 로그인 대상으로 구성하지 않았습니다.
+- **`monitor.log`에는 두 형식이 함께 있습니다.** 공식 형식 도입(작업 18) 이전의 상세 형식 줄을 지우지 않았기 때문입니다. 형식 검사는 최근 줄을 기준으로 합니다.
+- **보너스 과제는 수행하지 않았습니다.** `report.sh`, 7일 압축·30일 삭제 정책은 구현되어 있지 않습니다.
+- **기술 검증 PASS는 제출·평가 완료가 아닙니다.** 값의 기준은 Owner가 제공한 공식 요구값과 제공 Agent의 실행 결과이며, 공식 미션 원문 전체는 저장소에 보관하지 않았습니다. 원문 최종 대조, 미션 제출, 공식 평가는 별도의 단계입니다.
+
+**B4-2와의 관계.** 다음 미션 B4-2(시스템 장애 분석)는 이 미션에서 만든 Linux 환경과 `monitor.sh`를 그대로 재사용합니다. 그래서 B4-1의 설정은 Mac이 초기화되어도 다시 만들 수 있어야 했습니다. 재사용할 값과 주의사항은 [B4-2 인수인계](docs/b4-2-environment-handoff.md)에 있고, B4-2 저장소는 [Codyssey_B4-2](https://github.com/hyun02063185-AX-beginner/Codyssey_B4-2)입니다.
+
+## 8. 학습 및 동료평가 자료
+
+- [동료평가 안내서](docs/peer-review.md) — 시연 순서, 확인 명령, 평가 항목별 근거
+- [요구사항 수행 내역서](docs/b4-1-final-evidence.md) — 필수 13개 항목의 요구·적용값·명령·결과·증빙 위치
+- [화면 증빙 S1~S10](docs/evidence/screenshots/README.md) — PNG 20장, 화면별 증명 범위
+- 기술별 상세 기록 — [OrbStack·SSH·UFW](docs/orbstack-environment.md) · [권한·ACL](docs/b4-1-permission-plan.md) · [Agent 실행](docs/b4-1-agent-runtime.md) · [monitor.sh](docs/b4-1-monitor.md) · [cron](docs/b4-1-cron.md) · [로그 순환](docs/b4-1-log-rotation.md) · [복구 자동화](docs/b4-1-recovery.md)
+- [학습자료 0~7강](docs/learning/README.md) — 셸 기초부터 cron·logrotate까지
+- [미션 스토리][story] — 미션의 작동 흐름을 단계별 시각 자료로 따라가기
+- [개념지도][concepts] — 미션에 등장하는 개념 사이의 관계 탐색
+
+[story]: https://hyun02063185-ax-beginner.github.io/codyssey-mission-tech-glossary/#/missions/main-M07/story
+[concepts]: https://hyun02063185-ax-beginner.github.io/codyssey-mission-tech-glossary/#/missions/main-M07/story/concepts
