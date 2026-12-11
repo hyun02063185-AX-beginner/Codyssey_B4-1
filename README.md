@@ -8,7 +8,7 @@
 - **상태 점검 자동화** — 직접 작성한 Bash 스크립트 `monitor.sh`가 Agent 프로세스·포트·방화벽·CPU/MEM/DISK를 점검하고, cron이 이를 매분 실행하며, logrotate가 로그 크기를 관리합니다.
 - **재현 가능한 실습 환경** — 교육장 Mac은 주기적으로 초기화되므로, 모든 서버 설정을 이 저장소의 스크립트 한 번으로 다시 만들 수 있게 했습니다.
 
-**검증 결과 요약.** Agent가 실행 중이면 `monitor.sh`는 `HEALTHY`(종료 코드 0)를, Agent를 멈추면 `UNHEALTHY`(종료 코드 1)를 판정했습니다. cron 매분 실행, 로그 순환 정책, 새 Machine에서의 재구축까지 실제 출력과 화면으로 확인했습니다. 필수 13개 항목의 기술 검증은 모두 PASS입니다([요구사항 수행 내역서](docs/b4-1-final-evidence.md)). 다만 이는 저장소에 기록된 실측 결과이며, 공식 원문 최종 대조·미션 제출·공식 평가 완료와는 구분합니다.
+정상 기동한 Agent는 `HEALTHY`(종료 코드 0), 종료한 Agent는 `UNHEALTHY`(종료 코드 1)로 기록됐습니다. cron 매분 실행과 로그 순환 정책은 화면과 실측 출력으로, 새 Machine에서의 재구축은 실측 출력으로 확인했습니다. 기록된 필수 13개 항목의 기술 검증은 모두 PASS입니다. 공식 원문 최종 대조, 제출, 공식 평가는 별도 단계입니다. 항목별 근거는 [요구사항 수행 내역서](docs/b4-1-final-evidence.md)에 있습니다.
 
 ## 1. 전체 시스템 구조
 
@@ -33,7 +33,7 @@ flowchart LR
             CRON["cron<br/>agent-admin crontab · 매분"]
             MS["monitor.sh<br/>직접 작성한 점검 스크립트"]
             LOG["monitor.log"]
-            LR["logrotate.timer → logrotate<br/>하루 1회 크기 검사"]
+            ROTATE["logrotate.timer → logrotate<br/>하루 1회 크기 검사"]
         end
     end
 
@@ -47,8 +47,8 @@ flowchart LR
     ENV -. "명시적으로 로드" .-> MS
     MS -. "프로세스 · LISTEN 소켓 관찰" .-> AGENT
     MS -. "sudo -n ufw status" .-> UFW
-    MS -- "실행당 1줄 추가" --> LOG
-    LR -- "9 MiB 이상이면 순환" --> LOG
+    MS -- "점검 종료 시 1줄 추가" --> LOG
+    ROTATE -- "9 MiB 이상이면 순환" --> LOG
 ```
 
 점선은 "읽기·관찰", 실선은 "실행·기록"입니다. 그림에서 짚어 둘 관계는 다음과 같습니다.
@@ -115,54 +115,56 @@ Agent가 요구하는 다섯 개 환경변수(`AGENT_HOME`, `AGENT_PORT`, `AGENT
 
 ## 3. `monitor.sh` 동작 원리
 
-[bin/monitor.sh](bin/monitor.sh)는 이 미션에서 직접 작성한 핵심 프로그램입니다. 한 번 실행될 때마다 아래 순서로 서버 상태를 점검하고, 결과를 터미널에 자세히 출력한 뒤 로그에 한 줄을 남기고, 종료 코드로 판정 결과를 알립니다.
+`monitor.sh`는 아래 순서로 서버 상태를 점검합니다. 상세 결과는 표준 출력에 쓰고, 점검이 끝나면 로그에 한 줄을 추가한 뒤 종료 코드로 종합 결과를 알립니다. [bin/monitor.sh](bin/monitor.sh)
 
 ```mermaid
 flowchart TD
-    START["시작<br/>필수 명령 확인 · ss · pgrep · df · awk"] --> ENV{"/etc/default/agent-app<br/>읽기 가능?"}
-    ENV -- "아니오" --> E2["ERROR<br/>exit 2 · 로그 기록 없음"]
+    START{"필수 명령 확인<br/>ss · pgrep · df · awk · date · sleep"}
+    START -- "누락" --> E2["MONITOR_ERROR<br/>exit 2 · 로그 기록 없음"]
+    START -- "있음" --> ENV{"/etc/default/agent-app<br/>읽기 가능?"}
+    ENV -- "아니오" --> E2
     ENV -- "예" --> CFG["환경변수 로드 · 값 검증<br/>monitor.log 쓰기 준비"]
     CFG -- "설정 오류" --> E2
     CFG --> P["A. 프로세스<br/>패턴과 일치하는 Agent PID 찾기"]
     P --> T["B. 포트<br/>0.0.0.0:15034 LISTEN · 소켓 소유 PID 대조"]
-    T --> F["C. 방화벽<br/>sudo -n ufw status"]
+    T --> F["C. 방화벽<br/>agent-admin은 sudo -n ufw status"]
     F --> R["D. 자원<br/>CPU · MEM · DISK 임계값 비교"]
-    R --> W["monitor.log에 공식 형식 1줄 추가"]
+    R --> W["로그 쓰기가 가능하면<br/>공식 형식 1줄 추가"]
     W --> V{"판정"}
     V -- "FAIL 또는 PENDING이 있음" --> X1["UNHEALTHY · exit 1"]
     V -- "그 외 ERROR가 있음" --> X2["MONITOR_ERROR · exit 2"]
     V -- "그 외" --> X0["HEALTHY · exit 0<br/>WARNING · UNKNOWN은 허용"]
 ```
 
-각 점검은 결과를 아래 여섯 단계 중 하나로 남기고, 마지막에 종합 판정을 내립니다.
+각 점검의 상태가 종합 종료 코드에 어떻게 반영되는지는 아래와 같습니다.
 
 | 판정 | 의미 | 대표 상황 | 종료 코드 |
 |---|---|---|---|
 | `OK` | 정상 | 프로세스·포트 확인, UFW 활성 | 영향 없음 |
-| `WARNING` | 주의가 필요하지만 서비스는 동작 | UFW 비활성, 자원 사용률 임계값 초과 | 영향 없음 |
+| `WARNING` | 주의가 필요한 상태 | UFW 비활성, 자원 사용률 임계값 초과 | 영향 없음 |
 | `UNKNOWN` | 권한 문제로 확인하지 못함 | `ufw status` 권한 거부 | 영향 없음 |
 | `FAIL` | 확인된 장애 | Agent 프로세스 없음, 15034 LISTEN 없음, 다른 프로세스가 포트 점유 | **1** |
 | `PENDING` | 정상이라고 확인할 수 없음 | 소켓 소유 PID가 보이지 않음, IPv6 와일드카드만 LISTEN | **1** |
-| `ERROR` | 점검 도구 자체의 문제 | 설정 누락, 명령 실패, 로그 쓰기 실패 | **2** |
+| `ERROR` | 점검 도구 자체의 문제 | 설정 누락, 명령 실패, 로그 쓰기 실패 | `FAIL`·`PENDING`이 없으면 **2** |
 
 ### 설계 포인트
 
-**프로세스와 포트를 함께, 그리고 PID로 연결해 확인합니다.** 프로세스가 떠 있어도 포트를 열지 못했을 수 있고, 15034가 LISTEN 중이어도 Agent가 아닌 다른 프로그램이 그 포트를 잡고 있을 수 있습니다. 그래서 `pgrep`으로 찾은 Agent PID 목록 안에 `ss`가 보여 주는 LISTEN 소켓의 소유 PID가 들어 있을 때만 `OK`로 판정합니다. 실제 Agent는 부모·자식 두 프로세스로 실행되고 소켓은 자식이 갖고 있어서, 두 PID를 모두 찾은 뒤 대조합니다. 소유 PID를 볼 수 없으면 정상으로 추정하지 않고 `PENDING`으로 남깁니다.
+**프로세스와 포트를 PID로 연결해 확인합니다.** 프로세스가 떠 있어도 포트를 열지 못했을 수 있고, 15034가 LISTEN 중이어도 Agent가 아닌 다른 프로그램이 그 포트를 잡고 있을 수 있습니다. 그래서 `0.0.0.0:15034`에서 LISTEN하고 Agent 프로세스를 찾았다면 `ss`가 보여 주는 소켓 소유 PID를 `pgrep` 결과와 대조합니다. 다른 프로세스의 PID가 있으면 `FAIL`, 다른 PID는 없지만 소유자가 보이지 않는 소켓이 있으면 `PENDING`입니다. Agent 프로세스를 확인하지 못한 경우 포트 점검은 바인딩 상태만 기록할 수 있으며, 종합 판정에는 프로세스 점검 결과도 반영됩니다. 실측에서 두 Agent 프로세스 중 자식이 소켓을 소유했습니다.
 
 **자원 임계값은 반올림 전 값으로 비교합니다.** CPU > 20%, MEM > 10%, DISK_USED > 80%를 초과하면 `WARNING`입니다. 비교는 엄격한 `>`이므로 정확히 20.0%는 정상이고, 화면에 20.0%로 표시되더라도 실제 값이 20.04%이면 경고합니다. CPU는 `/proc/stat`을 1초 간격으로 두 번 읽어 그 차이로, MEM은 `/proc/meminfo`의 `MemAvailable`로, DISK는 `df`의 사용량으로 계산합니다.
 
-**WARNING과 FAIL은 다릅니다.** 방화벽이 꺼졌거나 CPU가 높은 것은 위험 신호이지만 Agent는 여전히 응답할 수 있으므로 종료 코드를 바꾸지 않습니다. 반면 프로세스나 포트를 확인하지 못하면 서비스가 동작한다고 말할 수 없으므로 `exit 1`입니다.
+**WARNING과 FAIL은 다릅니다.** 방화벽이 꺼졌거나 자원 사용률이 높은 것은 주의 신호이지만 Agent 자체의 동작 여부와는 별개이므로 종료 코드를 바꾸지 않습니다. 반면 프로세스나 포트를 확인하지 못하면 서비스가 동작한다고 말할 수 없으므로 `exit 1`입니다.
 
 **종료 코드에는 우선순위가 있습니다.** `1`(서비스 이상)이 `2`(점검 도구 이상)보다 우선합니다. 예를 들어 로그 쓰기에 실패했더라도 Agent가 죽어 있다면, 더 중요한 사실인 "서비스 장애"를 종료 코드로 알립니다.
 
-**터미널 출력과 로그 기록의 역할이 다릅니다.** 터미널에는 점검 항목마다 상세한 판정 줄이 나오고, `monitor.log`에는 실행 한 번에 정확히 한 줄만 공식 형식으로 추가됩니다.
+**터미널 출력과 로그 기록의 역할이 다릅니다.** 터미널(표준 출력)에는 점검 항목마다 판정 줄과 `SUMMARY`가 나와 사람이 원인을 바로 볼 수 있고, `monitor.log`에는 추세를 쌓기 위한 공식 형식 한 줄만 추가됩니다. cron 실행에서는 표준 출력을 버리므로 운영 기록은 이 한 줄입니다.
 
 ```text
 [2026-11-18 16:20:45] PID:180047 CPU:4.2% MEM:4.0% DISK_USED:0.2%
 [2026-11-18 16:25:33] PID:N/A CPU:0.0% MEM:3.3% DISK_USED:0.2%
 ```
 
-Agent가 없으면 PID 자리에 값을 지어내지 않고 `N/A`를 씁니다. 로그 파일은 실행이 끝날 때 한 번만 열어 한 줄을 쓰고 닫기 때문에, logrotate가 그 사이에 파일 이름을 바꾸더라도 기록이 끊기거나 둘로 나뉘지 않습니다. 비밀값(`AGENT_KEY_PATH`의 값)은 출력하지도 기록하지도 않습니다.
+점검이 끝나고 로그에 쓸 수 있을 때만 기록하므로, 설정 오류로 점검 전에 종료하거나 로그 쓰기에 실패하면 기록이 추가되지 않습니다. Agent PID를 확인하지 못하면 `N/A`를 씁니다. 시작 시 로그를 추가 모드로 열 수 있는지 확인하고, 점검이 끝나면 다시 열어 한 줄을 쓴 뒤 닫습니다. 실행 사이에 파일을 계속 열어 두지 않으므로 다음 실행은 순환 후의 활성 로그 경로를 사용합니다. `AGENT_KEY_PATH`의 값은 출력과 로그에서 생략합니다.
 
 **cron 실행을 위해 환경변수를 직접 읽습니다.** cron은 로그인 셸을 거치지 않으므로 `AGENT_*` 변수가 없는 환경에서 실행됩니다. 실제로 cron 환경에 변수가 없다는 것을 관찰한 뒤, 스크립트가 시작할 때 `/etc/default/agent-app`을 직접 읽고 `PATH`도 고정하도록 했습니다. 덕분에 사람이 실행하든 cron이 실행하든 같은 결과가 나옵니다.
 
@@ -205,7 +207,9 @@ cron 서비스가 `active`이고, `agent-admin`의 crontab에 매분(`* * * * *`
 
 ![S10-B logrotate 검증](docs/evidence/screenshots/S10-B-logrotate-verification-2026-11-18.png)
 
-요구사항은 "로그 최대 10MB, 최대 10개"입니다. 10MB를 10,000,000 B와 10 MiB 중 어느 쪽으로 읽어도 넘지 않도록 **9 MiB(`size 9M`)에서 순환**하고, 활성 파일 1개와 순환본 9개(`rotate 9`)로 **최대 10개**를 유지합니다. 화면에서 `logrotate.timer`가 매일 0시에 성공적으로 실행되었고, `logrotate -d`(변경 없는 시험 모드)가 이 정책을 인식하며 현재 로그는 임계값 미만이라 순환이 필요 없다고 판단한 것을 볼 수 있습니다. 실제 순환 동작(크기 경계, 10개 유지, 순환 중 기록 손실 없음)은 테스트 Machine에서 검증했습니다([로그 순환 기록](docs/b4-1-log-rotation.md)). 정책 화면은 [S10-A](docs/evidence/screenshots/S10-A-logrotate-config-2026-11-18.png)입니다.
+요구사항은 "로그 최대 10MB, 최대 10개"입니다. 하루 한 번 크기를 검사해 **9 MiB 이상(`size 9M`)이면 순환**하고, 활성 파일 1개와 순환본 9개(`rotate 9`)를 유지합니다. 관찰된 하루 증가량(약 90~105 KB) 기준으로 순환 직전 크기는 최대 약 9.54 MB로 추정되어, "10MB"를 10,000,000 B와 10 MiB 중 어느 쪽으로 읽어도 넘지 않도록 9 MiB를 골랐습니다. 기록량이 늘거나 검사가 지연되면 10 MB를 넘을 수 있습니다.
+
+S10-B에는 11월 17일과 18일 자정 직후의 `logrotate.service` 성공 기록과 `logrotate -d`가 운영 로그를 임계값 미만으로 판단한 결과가 있습니다. 크기 경계와 10개 유지, 순환 3회 동안 기록 30줄 보존은 테스트 Machine에서 확인했습니다. [로그 순환 기록](docs/b4-1-log-rotation.md) · [S10-A 정책 화면](docs/evidence/screenshots/S10-A-logrotate-config-2026-11-18.png)
 
 ## 5. 실행 환경과 재현 방법
 
@@ -233,7 +237,7 @@ flowchart TD
 git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git
 cd Codyssey_B4-1
 
-# 새 Machine: 생성 → 설정 적용 → 검증(SSH 배너, UFW 허용/차단, 임시 로그로 monitor.sh 1회 실행)
+# 새 Machine: 생성 → 설정 적용 → 검증(SSH 배너, UFW 허용/차단, 임시 로그로 monitor.sh 시험)
 scripts/bootstrap-orbstack.sh all
 
 # 이미 있는 Machine: 먼저 상태를 바꾸지 않는 점검부터
@@ -244,8 +248,8 @@ scripts/bootstrap-orbstack.sh apply --allow-existing   # 차이가 확인된 경
 - `apply`는 B4-1 데이터가 이미 있는 Machine에서는 `--allow-existing` 없이 실행을 거부합니다. 실수로 기존 환경을 덮어쓰지 않기 위한 보호 장치입니다.
 - SSH 설정을 바꿀 때는 서비스를 재시작하기 전에 `sshd -t`·`sshd -T`로 먼저 검증하고, 충돌이 있으면 원래 설정으로 되돌린 채 멈춥니다.
 - 다른 이름의 Machine은 `--machine NAME`으로 지정합니다. 기존 Machine을 삭제하거나 초기화하는 기능은 없습니다.
-- **저장소로 복구되지 않는 것:** 제공 Agent 실행 파일(`/opt/agent-app/bin/agent-app-linux-x86`, `root:agent-core 0750`, 해시와 배치 방법은 [Agent 실행 기록](docs/b4-1-agent-runtime.md)), Mac의 SSH 키, 이전 Machine에 쌓인 `monitor.log` 이력. 스크립트는 비밀정보를 만들거나 저장하지 않습니다.
-- cron 동작은 `monitor.log` 줄 수가 1분에 1줄씩 늘어나는지로 확인합니다. `verify --wait-cron` 옵션은 공식 로그 형식 도입 전의 `trigger=cron` 문자열을 세는 방식이어서 현재 형식에서는 쓰지 않습니다.
+- 제공 Agent 실행 파일(`/opt/agent-app/bin/agent-app-linux-x86`, `root:agent-core 0750`), Mac의 SSH 키, 이전 Machine에 쌓인 `monitor.log` 이력은 별도로 준비합니다. 스크립트는 키 파일이 없으면 실습용 고정 문자열로 `secret.key`를 생성합니다. [Agent 실행 기록](docs/b4-1-agent-runtime.md)
+- cron 동작은 수동 점검과 로그 순환이 없는 구간에서 crontab 설정과 `monitor.log`의 줄 수 증가 및 최근 시각을 함께 확인합니다. `verify --wait-cron`은 `trigger=cron` 문자열의 증가량을 세므로 새 형식의 기록은 집계하지 못합니다.
 
 상세 절차와 재구축 검증 결과는 [복구 자동화 문서](docs/b4-1-recovery.md)에 있습니다.
 
@@ -278,7 +282,7 @@ Codyssey_B4-1/
 - **제공 Agent는 수정하지 않았습니다.** Agent가 요구하는 계정·권한·환경변수·포트 조건을 Linux 환경 쪽에서 맞췄습니다.
 - **Agent는 상주 서비스가 아닙니다.** 검증할 때 `agent-admin`이 수동으로 실행했고 systemd 서비스로 등록하지 않았습니다. 따라서 평소 운영 로그에는 `PID:N/A`가 기록되는 것이 정상입니다.
 - **cron이 자동 실행하는 대상은 `monitor.sh`뿐입니다.** cron은 Agent를 띄우거나 logrotate를 실행하지 않습니다.
-- **logrotate는 엄격한 실시간 크기 제한이 아닙니다.** 크기는 하루 한 번 검사되므로 그 사이 9 MiB를 넘을 수 있습니다. 하루 증가량(약 100 KB)을 고려해 순환 직전 최대 크기가 10 MB를 넘지 않도록 9 MiB를 골랐습니다.
+- **logrotate는 엄격한 실시간 크기 제한이 아닙니다.** 크기를 하루 한 번만 검사하므로 그 사이 임계값을 넘을 수 있습니다(§4.4).
 - **운영 Machine에서는 로그 순환이 아직 일어나지 않았습니다.** 기록 시점의 로그 크기가 임계값(9 MiB)의 4%에도 못 미쳐 순환하지 않는 것이 정상이며, 강제 순환도 하지 않았습니다. 실제 순환 동작은 테스트 Machine에서 검증했습니다.
 - **SSH 배너 확인과 로그인 인증은 서로 다른 검증입니다.** 화면 증빙(S1)은 20022에서 OpenSSH 배너가 응답하는 것까지를 보여 줍니다. 실제 키 로그인 성공은 Machine 기본 사용자로 확인한 텍스트 기록입니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)). `agent-*` 계정은 비밀번호가 잠겨 있고 SSH 키가 없어 원격 로그인 대상으로 구성하지 않았습니다.
 - **`monitor.log`에는 두 형식이 함께 있습니다.** 공식 형식 도입(작업 18) 이전의 상세 형식 줄을 지우지 않았기 때문입니다. 형식 검사는 최근 줄을 기준으로 합니다.
