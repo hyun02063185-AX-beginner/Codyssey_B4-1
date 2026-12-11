@@ -5,56 +5,43 @@
 이 미션에서 해결한 문제는 세 가지입니다.
 
 - **안전한 실행 환경** — SSH 접근 경로를 좁히고, 방화벽으로 필요한 포트만 열고, 사용자·그룹·ACL로 디렉터리마다 접근할 수 있는 사람을 나눴습니다.
-- **상태 점검 자동화** — 직접 작성한 Bash 스크립트 `monitor.sh`가 Agent 프로세스·포트·방화벽·CPU/MEM/DISK를 점검하고, cron이 이를 매분 실행하며, logrotate가 로그 크기를 관리합니다.
-- **재현 가능한 실습 환경** — 교육장 Mac은 주기적으로 초기화되므로, 모든 서버 설정을 이 저장소의 스크립트 한 번으로 다시 만들 수 있게 했습니다.
+- **상태 점검 자동화** — 직접 작성한 Bash 스크립트 `monitor.sh`가 Agent 프로세스·포트·방화벽·CPU/MEM/DISK를 점검하고, 이 미션에서 등록한 cron 작업이 이를 매분 실행하며, logrotate가 로그 크기를 관리합니다.
+- **재현 가능한 실습 환경** — 교육장 Mac은 주기적으로 초기화되므로, 이 저장소가 관리하는 서버 설정(SSH·방화벽·계정·권한·환경변수·`monitor.sh`·cron·logrotate)을 스크립트로 다시 적용할 수 있게 했습니다.
 
-정상 기동한 Agent는 `HEALTHY`(종료 코드 0), 종료한 Agent는 `UNHEALTHY`(종료 코드 1)로 기록됐습니다. cron 매분 실행과 로그 순환 정책은 화면과 실측 출력으로, 새 Machine에서의 재구축은 실측 출력으로 확인했습니다. 기록된 필수 13개 항목의 기술 검증은 모두 PASS입니다. 공식 원문 최종 대조, 제출, 공식 평가는 별도 단계입니다. 항목별 근거는 [요구사항 수행 내역서](docs/b4-1-final-evidence.md)에 있습니다.
+정상 기동한 Agent는 `HEALTHY`(종료 코드 0), 종료한 Agent는 `UNHEALTHY`(종료 코드 1)로 기록됐습니다. cron 매분 실행과 로그 순환 정책은 화면과 실측 출력으로, 새 Machine에서의 재구축은 실측 출력으로 확인했습니다. 기록된 필수 13개 항목의 기술 검증은 모두 PASS이며, 공식 평가 결과와의 구분은 [§7](#7-구현-범위와-한계)에 정리했습니다. 항목별 근거는 [요구사항 수행 내역서](docs/b4-1-final-evidence.md)에 있습니다.
+
+**목차** — [1. 전체 구조](#1-전체-시스템-구조) · [2. 핵심 구현](#2-핵심-구현과-설계-의도) · [3. monitor.sh](#3-monitorsh-동작-원리) · [4. 검증 결과](#4-실행-및-검증-결과) · [5. 재현 방법](#5-실행-환경과-재현-방법) · [6. 저장소 구조](#6-저장소-구조) · [7. 범위와 한계](#7-구현-범위와-한계) · [8. 학습·평가 자료](#8-학습-및-동료평가-자료)
 
 ## 1. 전체 시스템 구조
 
-교육장 Mac 위에서 OrbStack이 Ubuntu Linux Machine `b4-lab`을 실행하고, 모든 서버 설정은 그 Machine 안에서 이루어집니다. Machine 내부는 **보안·애플리케이션 실행 구조**와 **모니터링 자동화 구조**로 나뉩니다.
+교육장 Mac 위에서 OrbStack이 Ubuntu Linux Machine `b4-lab`을 실행하고, 이 미션의 서버 구성은 모두 그 Machine 안에 있습니다. Machine 내부는 **보안·애플리케이션 실행 구조**와 **모니터링 자동화 구조**로 나뉩니다.
 
 ```mermaid
-flowchart LR
-    subgraph HOST["교육장 macOS Host — sudo 불가 · 주기적 초기화"]
-        REPO["GitHub 저장소<br/>bootstrap-orbstack.sh"]
-        CLIENT["터미널<br/>SSH · TCP 접속"]
-    end
-
-    subgraph VM["OrbStack Ubuntu 24.04 Linux Machine · b4-lab"]
-        subgraph SEC["보안 · 애플리케이션 실행"]
-            UFW["UFW 방화벽<br/>기본 차단 · 20022 / 15034만 허용"]
-            SSHD["sshd :20022<br/>root 원격 로그인 차단"]
-            AGENT["제공 Agent :15034<br/>agent-admin이 수동 실행"]
-            ENV["/etc/default/agent-app<br/>환경변수 5개"]
-            DIRS["upload_files · api_keys · /var/log/agent-app<br/>그룹 권한 + setgid + ACL"]
+flowchart TB
+    REPO["교육장 Mac<br/>GitHub 저장소 · bootstrap"]
+    REPO -- "관리 대상 설정 적용 · 점검" --> VM
+    subgraph VM["OrbStack Ubuntu Machine · b4-lab"]
+        direction LR
+        subgraph SEC["보안 · 실행 구조"]
+            direction TB
+            NET["SSH 20022<br/>UFW 방화벽"] --> AGENT["제공 Agent<br/>:15034 · 수동 실행"]
+            BASE["계정 · 그룹 · ACL<br/>환경변수 파일"] -.-> AGENT
         end
-        subgraph MON["모니터링 자동화"]
-            CRON["cron<br/>agent-admin crontab · 매분"]
-            MS["monitor.sh<br/>직접 작성한 점검 스크립트"]
-            LOG["monitor.log"]
-            ROTATE["logrotate.timer → logrotate<br/>하루 1회 크기 검사"]
+        subgraph MON["모니터링 구조"]
+            direction TB
+            CRON["cron<br/>매분"] --> MS["monitor.sh"] --> LOG["monitor.log"]
+            TIMER["logrotate.timer<br/>하루 1회"] --> LOG
         end
+        MON -. "점검" .-> SEC
     end
-
-    REPO -- "orb -m b4-lab sudo …<br/>설정 적용 · 점검" --> VM
-    CLIENT -- "tcp/20022 · tcp/15034" --> UFW
-    UFW --> SSHD
-    UFW --> AGENT
-    ENV -. "실행 전에 명시적으로 로드" .-> AGENT
-    AGENT -- "키 확인 · 자체 로그" --> DIRS
-    CRON -- "매분 실행" --> MS
-    ENV -. "명시적으로 로드" .-> MS
-    MS -. "프로세스 · LISTEN 소켓 관찰" .-> AGENT
-    MS -. "sudo -n ufw status" .-> UFW
-    MS -- "점검 종료 시 1줄 추가" --> LOG
-    ROTATE -- "9 MiB 이상이면 순환" --> LOG
 ```
 
-점선은 "읽기·관찰", 실선은 "실행·기록"입니다. 그림에서 짚어 둘 관계는 다음과 같습니다.
+실선은 실행·기록, 점선은 설정 제공·점검입니다. `monitor.sh`는 보안·실행 구조가 제공하는 환경변수와 그룹 권한을 사용해 Agent 프로세스·포트와 방화벽 상태를 점검합니다. 그림에서 짚어 둘 관계는 다음과 같습니다.
 
-- **cron이 실행하는 것은 `monitor.sh` 하나뿐입니다.** Agent는 cron이나 systemd가 띄우지 않고 검증할 때 사람이 직접 실행했습니다. logrotate는 cron이 아니라 Ubuntu 기본 `logrotate.timer`가 하루 한 번 실행합니다.
-- `monitor.sh`는 Agent를 **관찰**할 뿐 시작하거나 멈추지 않습니다. 관찰 대상(제공 Agent)과 관찰 주체(직접 작성한 스크립트)는 서로 다른 프로그램입니다.
+- **실행 주체가 서로 다릅니다.** 이 미션에서 등록한 cron 작업(`agent-admin` crontab)은 `monitor.sh`만 매분 실행합니다. Agent는 검증할 때 사람이 수동으로 실행했고, logrotate는 Ubuntu 기본 `logrotate.timer`가 하루 한 번 실행합니다.
+- **`monitor.sh`는 Agent를 점검할 뿐 시작하거나 멈추지 않습니다.** 점검 대상(제공 Agent)과 점검 주체(직접 작성한 스크립트)는 서로 다른 프로그램입니다.
+
+세부 구조는 뒤에서 나눠 설명합니다. SSH·방화벽은 [§2.1](#21-서버-접근-ssh와-방화벽), 계정·그룹·ACL은 [§2.2](#22-사용자그룹으로-나눈-접근-권한), 환경변수는 [§2.3](#23-환경변수-기반-agent-실행-환경), `monitor.sh`의 처리 흐름은 [§3](#3-monitorsh-동작-원리)에 있습니다.
 
 | 구분 | 구성 요소 |
 |---|---|
@@ -107,7 +94,12 @@ flowchart LR
 
 ### 2.3 환경변수 기반 Agent 실행 환경
 
-Agent가 요구하는 다섯 개 환경변수(`AGENT_HOME`, `AGENT_PORT`, `AGENT_UPLOAD_DIR`, `AGENT_KEY_PATH`, `AGENT_LOG_DIR`)를 `/etc/default/agent-app` 한 파일에 모았습니다([예시](config/etc-default-agent-app.example)). 로그인 셸 설정(`.bashrc` 등)에 두지 않은 이유는, 그 값이 대화형 로그인에만 적용되고 cron이나 다른 실행 경로에는 전달되지 않기 때문입니다. 대신 Agent 실행 명령과 `monitor.sh`가 이 파일을 **명시적으로 읽습니다.**
+Agent가 요구하는 다섯 개 환경변수(`AGENT_HOME`, `AGENT_PORT`, `AGENT_UPLOAD_DIR`, `AGENT_KEY_PATH`, `AGENT_LOG_DIR`)를 `/etc/default/agent-app` 한 파일에 모았습니다([예시](config/etc-default-agent-app.example)). 셸 초기화 파일에 두지 않은 이유는 실행 경로마다 읽는 파일이 다르기 때문입니다.
+
+- `.bashrc`·`.profile` 같은 **셸 초기화 파일**은 사용자가 대화형 셸이나 로그인 셸을 열 때 읽힙니다.
+- **cron**은 이런 파일을 읽지 않고 `HOME`·`LOGNAME`·`SHELL`·기본 `PATH` 정도만 있는 최소 환경에서 명령을 실행합니다. 실제로 cron 환경에 `AGENT_*` 변수가 없다는 것을 확인했습니다.
+
+그래서 Agent 실행 명령과 `monitor.sh`가 모두 이 파일을 **명시적으로 읽도록** 했고, `monitor.sh`는 `PATH`도 직접 고정합니다. 사람이 실행하든 cron이 실행하든 같은 설정을 사용합니다.
 
 제공 Agent는 `agent-admin` 계정으로 실행했고, Boot Sequence 5단계가 모두 `[OK]`인 뒤 `Agent READY`를 출력하고 `0.0.0.0:15034`에서 연결을 기다렸습니다([S5-A 화면](docs/evidence/screenshots/S5-A-agent-boot-2026-11-17.png)).
 
@@ -115,7 +107,7 @@ Agent가 요구하는 다섯 개 환경변수(`AGENT_HOME`, `AGENT_PORT`, `AGENT
 
 ## 3. `monitor.sh` 동작 원리
 
-`monitor.sh`는 아래 순서로 서버 상태를 점검합니다. 상세 결과는 표준 출력에 쓰고, 점검이 끝나면 로그에 한 줄을 추가한 뒤 종료 코드로 종합 결과를 알립니다. [bin/monitor.sh](bin/monitor.sh)
+`monitor.sh`는 아래 순서로 서버 상태를 점검합니다. 상세 결과는 표준 출력에 쓰고, 점검이 끝나면 로그에 한 줄을 추가한 뒤 종료 코드로 종합 결과를 알립니다(소스: [bin/monitor.sh](bin/monitor.sh)).
 
 ```mermaid
 flowchart TD
@@ -149,24 +141,56 @@ flowchart TD
 
 ### 설계 포인트
 
-**프로세스와 포트를 PID로 연결해 확인합니다.** 프로세스가 떠 있어도 포트를 열지 못했을 수 있고, 15034가 LISTEN 중이어도 Agent가 아닌 다른 프로그램이 그 포트를 잡고 있을 수 있습니다. 그래서 `0.0.0.0:15034`에서 LISTEN하고 Agent 프로세스를 찾았다면 `ss`가 보여 주는 소켓 소유 PID를 `pgrep` 결과와 대조합니다. 다른 프로세스의 PID가 있으면 `FAIL`, 다른 PID는 없지만 소유자가 보이지 않는 소켓이 있으면 `PENDING`입니다. Agent 프로세스를 확인하지 못한 경우 포트 점검은 바인딩 상태만 기록할 수 있으며, 종합 판정에는 프로세스 점검 결과도 반영됩니다. 실측에서 두 Agent 프로세스 중 자식이 소켓을 소유했습니다.
+#### 프로세스·포트·소켓 소유 PID를 함께 확인합니다
 
-**자원 임계값은 반올림 전 값으로 비교합니다.** CPU > 20%, MEM > 10%, DISK_USED > 80%를 초과하면 `WARNING`입니다. 비교는 엄격한 `>`이므로 정확히 20.0%는 정상이고, 화면에 20.0%로 표시되더라도 실제 값이 20.04%이면 경고합니다. CPU는 `/proc/stat`을 1초 간격으로 두 번 읽어 그 차이로, MEM은 `/proc/meminfo`의 `MemAvailable`로, DISK는 `df`의 사용량으로 계산합니다.
+프로세스 점검과 포트 점검은 각각 놓치는 경우가 있습니다.
 
-**WARNING과 FAIL은 다릅니다.** 방화벽 비활성이나 자원 사용률 초과는 주의 신호이지만 Agent의 동작 여부와는 별개이므로 종합 종료 코드에 영향을 주지 않습니다. 반면 프로세스나 포트를 확인하지 못하면 서비스가 동작한다고 말할 수 없습니다. 프로세스 부재나 포트 소유자 불일치(`FAIL`), 소켓 소유자 미확인(`PENDING`)은 `exit 1`입니다. `pgrep`이나 `ss` 명령 자체가 실패하면 해당 점검은 `ERROR`입니다.
+- **프로세스만 보면** Agent가 떠 있어도 포트를 열지 못한 상태를 정상으로 볼 수 있습니다.
+- **포트만 보면** 15034를 Agent가 아닌 다른 프로그램이 잡고 있어도 정상으로 볼 수 있습니다.
 
-**종료 코드에는 우선순위가 있습니다.** `1`(서비스 이상)이 `2`(점검 도구 이상)보다 우선합니다. 예를 들어 로그 쓰기에 실패했더라도 Agent가 죽어 있다면, 더 중요한 사실인 "서비스 장애"를 종료 코드로 알립니다.
+그래서 `pgrep`으로 찾은 Agent PID 목록과 `ss`가 보여 주는 LISTEN 소켓의 소유 PID를 비교합니다. 실제 Agent는 부모·자식 두 프로세스로 실행되고 소켓은 자식이 소유합니다. 예를 들어 S6-A에서는 Agent PID가 `180046 180047`, 소켓 소유 PID가 `180047`이어서 `OK`였습니다.
 
-**터미널 출력과 로그 기록의 역할이 다릅니다.** 표준 출력의 항목별 판정과 `SUMMARY`로 원인을 확인하고, `monitor.log`의 공식 형식 기록으로 PID와 자원 사용률의 추세를 볼 수 있습니다. 등록된 cron 작업은 표준 출력과 표준 오류를 모두 버립니다.
+| Agent 프로세스 | 15034 LISTEN 주소 | 소켓 소유 PID | PORT 판정 |
+|---|---|---|---|
+| 찾음 | `0.0.0.0` | Agent PID 중 하나 | `OK` |
+| 찾음 | `0.0.0.0` | 다른 프로세스 | `FAIL` |
+| 찾음 | `0.0.0.0` | 권한 때문에 보이지 않음 | `PENDING` |
+| 무관 | LISTEN 없음, 또는 `127.0.0.1`·특정 주소만 | — | `FAIL` |
+| 무관 | `[::]`만 (IPv4 도달 여부 미확인) | — | `PENDING` |
+| 못 찾음 | `0.0.0.0` | 비교하지 않음 | `OK`(바인딩만 확인) — PROCESS가 `FAIL`·`PENDING`이므로 종합 exit 1 |
+
+#### 자원 임계값은 반올림 전 값으로 비교합니다
+
+CPU > 20%, MEM > 10%, DISK_USED > 80%이면 `WARNING`입니다. 비교는 엄격한 `>`이므로 정확히 20.0%는 정상이고, 화면에 20.0%로 표시되더라도 실제 값이 20.04%이면 경고합니다.
+
+- CPU: `/proc/stat`을 1초 간격으로 두 번 읽은 차이
+- MEM: `/proc/meminfo`의 `MemTotal`과 `MemAvailable`
+- DISK: `df`의 사용량과 남은 용량
+
+#### WARNING과 FAIL, 종료 코드의 우선순위
+
+방화벽 비활성이나 자원 사용률 초과(`WARNING`)는 주의 신호이지만 Agent의 동작 여부와는 별개이므로 종료 코드를 바꾸지 않습니다. 반면 프로세스나 포트를 확인하지 못하면(`FAIL`·`PENDING`) 서비스가 동작한다고 말할 수 없으므로 `exit 1`입니다. `pgrep`·`ss` 같은 명령 자체가 실패하면 그 점검은 `ERROR`입니다.
+
+`1`(서비스 이상)은 `2`(점검 도구 이상)보다 우선합니다. 로그 쓰기에 실패했더라도 Agent가 죽어 있다면 더 중요한 사실인 "서비스 장애"를 종료 코드로 알립니다.
+
+#### 터미널 출력과 로그 기록의 역할이 다릅니다
+
+- **표준 출력**에는 항목별 판정 줄과 `SUMMARY`가 나와 원인을 바로 확인할 수 있습니다. 이 미션에서 등록한 cron 작업은 표준 출력과 표준 오류를 버립니다.
+- **로그 파일**(`monitor.log`)에는 실행마다 공식 형식 한 줄만 추가되어 PID와 자원 사용률의 추세를 볼 수 있습니다.
 
 ```text
 [2026-11-18 16:20:45] PID:180047 CPU:4.2% MEM:4.0% DISK_USED:0.2%
 [2026-11-18 16:25:33] PID:N/A CPU:0.0% MEM:3.3% DISK_USED:0.2%
 ```
 
-점검이 끝나고 로그에 쓸 수 있을 때만 기록하므로, 설정 오류로 점검 전에 종료하거나 로그 쓰기에 실패하면 기록이 추가되지 않습니다. Agent PID를 확인하지 못하면 `N/A`를 씁니다. 시작 시 로그를 추가 모드로 열 수 있는지 확인하고, 점검이 끝나면 다시 열어 한 줄을 쓴 뒤 닫습니다. 실행 사이에 파일을 계속 열어 두지 않으므로 다음 실행은 순환 후의 활성 로그 경로를 사용합니다. `AGENT_KEY_PATH`의 값은 출력과 로그에서 생략합니다.
+- `PID:N/A`는 그 실행에서 **Agent PID를 확인하지 못했다**는 뜻입니다. 값을 추측해 채우지 않습니다.
+- 로그는 점검이 끝난 뒤 쓸 수 있을 때만 기록합니다. 설정 오류로 점검 전에 끝나거나 쓰기에 실패하면 줄이 추가되지 않습니다.
+- 파일은 한 줄을 쓸 때만 열고 바로 닫습니다. 실행 사이에 파일을 열어 두지 않으므로 logrotate가 순환한 뒤에도 다음 실행은 새 활성 로그에 기록합니다.
+- `AGENT_KEY_PATH`의 값은 출력과 로그 어디에도 남기지 않습니다.
 
-**cron 실행을 위해 환경변수를 직접 읽습니다.** cron은 로그인 셸을 거치지 않으므로 `AGENT_*` 변수가 없는 환경에서 실행됩니다. 실제로 cron 환경에 변수가 없다는 것을 관찰한 뒤, 스크립트가 시작할 때 `/etc/default/agent-app`을 직접 읽고 `PATH`도 고정하도록 했습니다. 덕분에 사람이 실행하든 cron이 실행하든 같은 결과가 나옵니다.
+#### 환경변수는 실행할 때마다 파일에서 읽습니다
+
+cron의 최소 환경에서도 같은 설정을 쓰기 위해 시작할 때 `/etc/default/agent-app`을 직접 로드하고 `PATH`를 고정합니다. 이유는 [§2.3](#23-환경변수-기반-agent-실행-환경)에 있습니다.
 
 ## 4. 실행 및 검증 결과
 
@@ -191,7 +215,13 @@ Agent 프로세스 두 개(`88567`, `88568`)가 실행 중이고, `0.0.0.0:15034
 | 로그 기록 | `PID:180047` | `PID:N/A` |
 | **결과** | **`HEALTHY` · exit 0** | **`UNHEALTHY` · exit 1** (fail=2) |
 
+터미널 화면은 가로로 길어 위아래로 배치했습니다. 이미지를 누르면 원본 크기로 볼 수 있습니다.
+
+**Agent 실행 중 — S6-A · `HEALTHY` · exit 0**
+
 ![S6-A monitor.sh HEALTHY](docs/evidence/screenshots/S6-A-monitor-healthy-2026-11-18.png)
+
+**Agent 종료 후 — S6-B · `UNHEALTHY` · exit 1**
 
 ![S6-B monitor.sh UNHEALTHY](docs/evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png)
 
@@ -201,13 +231,17 @@ Agent 프로세스 두 개(`88567`, `88568`)가 실행 중이고, `0.0.0.0:15034
 
 ![S9 cron 자동 실행](docs/evidence/screenshots/S9-cron-2026-11-18.png)
 
-cron 서비스가 `active`이고, `agent-admin`의 crontab에 매분(`* * * * *`) `monitor.sh`가 등록되어 있으며, 운영 `monitor.log`에 약 1분 간격으로 공식 형식 기록이 쌓이고 있습니다. `PID:N/A`는 촬영 시점에 Agent가 실행 중이 아니었다는 뜻입니다.
+cron 서비스가 `active`이고, `agent-admin`의 crontab에 매분(`* * * * *`) `monitor.sh`가 등록되어 있으며, 운영 `monitor.log`에 약 1분 간격으로 공식 형식 기록이 쌓이고 있습니다. 화면의 `PID:N/A`는 각 실행에서 Agent PID를 확인하지 못했다는 기록입니다. Agent는 검증할 때만 수동으로 실행하므로([§1](#1-전체-시스템-구조)) 평소 기록에는 `N/A`가 남습니다.
 
 ### 4.4 로그 순환 정책
 
 ![S10-B logrotate 검증](docs/evidence/screenshots/S10-B-logrotate-verification-2026-11-18.png)
 
-요구사항은 "로그 최대 10MB, 최대 10개"입니다. 하루 한 번 크기를 검사해 **9 MiB 이상(`size 9M`)이면 순환**하고, 활성 파일 1개와 순환본 최대 9개(`rotate 9`)를 유지합니다. 관찰된 하루 증가량(약 90~105 KB)이 유지되고 검사가 매일 실행되면, 순환 직전 크기는 최대 약 9.54 MB로 추정됩니다. 이 추정치가 10,000,000 B와 10 MiB 양쪽보다 작도록 9 MiB를 골랐습니다. 기록량이 늘거나 검사가 지연되면 10 MB를 넘을 수 있습니다.
+요구사항은 "로그 최대 10MB, 최대 10개"입니다.
+
+- **정책** — 하루 한 번 크기를 검사해 **9 MiB 이상(`size 9M`)이면 순환**하고, 활성 파일 1개와 순환본 최대 9개(`rotate 9`)를 유지합니다.
+- **9 MiB를 고른 이유** — 관찰된 하루 증가량(약 90~105 KB)이 유지되고 검사가 매일 실행되면 순환 직전 크기는 최대 약 9.54 MB로 추정됩니다. 이 값이 10,000,000 B와 10 MiB 양쪽보다 작도록 했습니다.
+- **한계** — 검사가 하루 한 번이므로 기록량이 늘거나 검사가 지연되면 10 MB를 넘을 수 있습니다.
 
 S10-B에는 11월 17일과 18일 자정 직후의 `logrotate.service` 성공 기록과 `logrotate -d`가 운영 로그를 임계값 미만으로 판단한 결과가 있습니다. 크기 경계와 10개 유지, 순환 3회 동안 기록 30줄 보존은 테스트 Machine에서 확인했습니다. [로그 순환 기록](docs/b4-1-log-rotation.md) · [S10-A 정책 화면](docs/evidence/screenshots/S10-A-logrotate-config-2026-11-18.png)
 
@@ -217,7 +251,7 @@ S10-B에는 11월 17일과 18일 자정 직후의 `logrotate.service` 성공 기
 
 교육장 Mac에서는 `sudo`를 쓸 수 없고 Mac 자체가 주기적으로 초기화됩니다. 그래서 Mac에는 아무 설정도 하지 않고, OrbStack으로 띄운 Ubuntu Linux Machine 안에서만 root 권한 작업을 합니다. Docker 컨테이너는 보통 systemd가 없고 재생성하면 상태가 사라지므로, sshd·UFW·cron·사용자 권한처럼 **오래 실행되는 서버의 운영 설정**을 실습하기에는 시스템 전체를 가진 Linux Machine이 맞다고 판단했습니다([환경 문서 §3](docs/orbstack-environment.md#3-docker-container-vs-linux-machine)).
 
-Mac이 초기화되면 Machine도 사라질 수 있으므로, 상태의 원본은 이 GitHub 저장소입니다. 손으로 먼저 설정·검증한 내용을 `scripts/bootstrap-orbstack.sh`로 옮겼고, 새 Machine(`b4-recovery-test`)에서 실행해 `b4-lab`과 같은 상태가 재현되는 것을 확인했습니다. 두 번 실행해도 결과가 같고(`changed=0`), 기존 로그·다른 crontab 항목은 지우지 않습니다.
+Mac이 초기화되면 Machine도 사라질 수 있으므로, 관리 대상 설정의 원본은 이 GitHub 저장소입니다. 손으로 먼저 설정·검증한 내용을 `scripts/bootstrap-orbstack.sh`로 옮겼고, 새 Machine(`b4-recovery-test`)에서 실행해 `b4-lab`과 같은 상태가 재현되는 것을 확인했습니다. 두 번 실행해도 결과가 같고(`changed=0`), 기존 로그·다른 crontab 항목은 지우지 않습니다.
 
 ### 5.2 복구 절차
 
@@ -280,10 +314,8 @@ Codyssey_B4-1/
 ## 7. 구현 범위와 한계
 
 - **제공 Agent는 수정하지 않았습니다.** Agent가 요구하는 계정·권한·환경변수·포트 조건을 Linux 환경 쪽에서 맞췄습니다.
-- **Agent는 상주 서비스가 아닙니다.** 검증할 때 `agent-admin`이 수동으로 실행했고 systemd 서비스로 등록하지 않았습니다. 따라서 평소 운영 로그에는 `PID:N/A`가 기록되는 것이 정상입니다.
-- **cron이 자동 실행하는 대상은 `monitor.sh`뿐입니다.** cron은 Agent를 띄우거나 logrotate를 실행하지 않습니다.
-- **logrotate는 엄격한 실시간 크기 제한이 아닙니다.** 크기를 하루 한 번만 검사하므로 그 사이 임계값을 넘을 수 있습니다(§4.4).
-- **운영 Machine에서는 로그 순환이 아직 일어나지 않았습니다.** 기록 시점의 로그 크기가 임계값(9 MiB)의 4%에도 못 미쳐 순환하지 않는 것이 정상이며, 강제 순환도 하지 않았습니다. 실제 순환 동작은 테스트 Machine에서 검증했습니다.
+- **Agent는 상주 서비스가 아닙니다.** systemd 서비스로 등록하지 않았고, 이 미션에서 등록한 cron 작업도 Agent를 실행하지 않습니다([§1](#1-전체-시스템-구조)).
+- **로그 순환은 엄격한 실시간 크기 제한이 아닙니다.** 하루 한 번 검사하며, 운영 Machine에서는 로그가 임계값(9 MiB)의 4%에도 못 미쳐 순환이 일어나지 않았습니다. 강제 순환은 하지 않았고 순환 동작은 테스트 Machine에서 검증했습니다([§4.4](#44-로그-순환-정책)).
 - **SSH 배너 확인과 로그인 인증은 서로 다른 검증입니다.** 화면 증빙(S1)은 20022에서 OpenSSH 배너가 응답하는 것까지를 보여 줍니다. 실제 키 로그인 성공은 Machine 기본 사용자로 확인한 텍스트 기록입니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)). `agent-*` 계정은 비밀번호가 잠겨 있고 SSH 키가 없어 원격 로그인 대상으로 구성하지 않았습니다.
 - **`monitor.log`에는 두 형식이 함께 있습니다.** 공식 형식 도입(작업 18) 이전의 상세 형식 줄을 지우지 않았기 때문입니다. 형식 검사는 최근 줄을 기준으로 합니다.
 - **보너스 과제는 수행하지 않았습니다.** `report.sh`, 7일 압축·30일 삭제 정책은 구현되어 있지 않습니다.

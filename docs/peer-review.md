@@ -87,17 +87,29 @@ B grep -v '^#' /etc/default/agent-app
 B stat -c '%U:%G %a %n' /opt/agent-app/api_keys/secret.key
 ```
 
-터미널 1에서 Agent를 실행합니다. **[상태 변경: Agent 수동 실행]**
+Agent를 실행하기 전에 이미 실행 중인 Agent나 15034 포트를 쓰는 프로세스가 있는지 확인합니다.
+
+```bash
+B pgrep -af '^/opt/agent-app/bin/agent-app-linux-x86'
+B ss -Hltnp 'sport = :15034'
+```
+
+- **둘 다 비어 있으면** 아래 절차로 시연용 Agent를 실행합니다.
+- **이미 Agent가 실행 중이면** 종료하지 말고 그 Agent로 4단계와 5단계의 정상 상태를 확인합니다. 시연용으로 실행한 Agent가 아니므로 장애 상태는 [S6-B 화면](evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png)으로 설명합니다. 종료는 Owner가 확인한 경우에만 합니다.
+- **Agent가 아닌 프로세스가 15034를 쓰고 있으면** Agent를 실행하지 않습니다(Boot Sequence의 포트 확인 단계에서 실패합니다). 그 프로세스도 임의로 종료하지 않고 Owner에게 확인합니다.
+
+터미널 1에서 시연용 Agent를 실행합니다. **[상태 변경: Agent 수동 실행]**
 
 ```bash
 orb -m b4-lab sudo runuser -u agent-admin -- env -i PATH=/usr/bin:/bin HOME=/home/agent-admin \
   bash -c 'cd ~; set -a; . /etc/default/agent-app; set +a; exec setsid /opt/agent-app/bin/agent-app-linux-x86'
 ```
 
-터미널 2에서 LISTEN을 확인합니다. (터미널 2에서도 0단계의 `B` 함수를 정의합니다.)
+터미널 2에서 0단계의 `B` 함수를 정의한 뒤, 시연용 Agent의 PID를 기록하고 LISTEN을 확인합니다.
 
 ```bash
-B pgrep -af '^/opt/agent-app/bin/agent-app-linux-x86'
+DEMO_AGENT_PIDS=$(B pgrep -u agent-admin -f '^/opt/agent-app/bin/agent-app-linux-x86' | tr -d '\r' | tr '\n' ' ')
+echo "시연용 Agent PID: $DEMO_AGENT_PIDS"
 B ss -ltnp 'sport = :15034'
 ```
 
@@ -121,15 +133,15 @@ B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_D
   /opt/agent-app/bin/monitor.sh; echo "MONITOR_EXIT=$?"
 ```
 
-시연용 Agent에 종료 신호를 보냅니다. **[상태 변경: Agent 종료]**
+4단계에서 직접 실행한 시연용 Agent만, 기록해 둔 PID로 종료합니다. 시연 전부터 실행 중이던 Agent는 이 단계를 건너뜁니다. **[상태 변경: 시연용 Agent 종료]**
 
 ```bash
-B pkill -TERM -u agent-admin -f '^/opt/agent-app/bin/agent-app-linux-x86'
+B sh -c "kill -TERM ${DEMO_AGENT_PIDS:?}"
 B pgrep -af '^/opt/agent-app/bin/agent-app-linux-x86'
 B ss -Hltn 'sport = :15034'
 ```
 
-두 조회 명령의 출력이 모두 비면 같은 터미널에서 점검을 다시 실행하고 기록을 확인합니다. **[상태 변경: 임시 로그 추가·정리]**
+두 조회 명령의 출력이 모두 비면 같은 터미널에서 점검을 다시 실행하고 기록을 확인합니다. 기존 Agent를 유지한 경우에는 다시 `HEALTHY`가 나오며, 이 블록은 임시 로그 정리용으로만 사용합니다. **[상태 변경: 임시 로그 추가·정리]**
 
 ```bash
 B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_DIR:?}/monitor.log" \
@@ -143,7 +155,7 @@ B runuser -u agent-admin -- rmdir -- "$DEMO_DIR"
 - 실행 중: `OK PROCESS`, `OK PORT … owner pid=[…] matches`, `SUMMARY result=HEALTHY exit=0`, `MONITOR_EXIT=0`
 - 종료 후: `FAIL PROCESS`, `FAIL PORT tcp/15034 not LISTEN`, `SUMMARY result=UNHEALTHY exit=1 fail=2`, `MONITOR_EXIT=1`
 - 두 경우 모두 `FIREWALL`·`CPU`·`MEM`·`DISK`는 독립적으로 판정됨
-- 임시 로그에는 실행마다 공식 형식 한 줄, Agent가 없으면 `PID:N/A`
+- 임시 로그에는 실행마다 공식 형식 한 줄, Agent PID를 확인하지 못한 실행은 `PID:N/A`
 
 설명 포인트(README §3): PID 대조를 하는 이유, `WARNING`과 `FAIL`의 차이, 종료 코드 우선순위(1 > 2 > 0), 임계값을 반올림 전 값으로 비교하는 이유. 운영 방화벽은 끄지 않으므로 UFW 비활성 `WARNING`은 [monitor 기록 작업 19](b4-1-monitor.md#작업-19-ufw-상태-점검과-최소-권한)의 테스트 Machine 검증으로 설명합니다.
 
