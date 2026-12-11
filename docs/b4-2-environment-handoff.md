@@ -1,6 +1,6 @@
 # B4-2 환경 인수인계
 
-> **현재 상태(작업 22, 2026-11-14):** 이 문서는 현재 구현과 일치하도록 갱신됐습니다. 제공 Agent는 실행·모니터링 검증 완료(수동 실행, 상주 서비스 아님), `monitor.sh`는 Agent 실행 시 `exit 0`·중지 시 `exit 1`, `monitor.log`는 공식 형식 1줄/실행, `logrotate`는 `size 9M`·`rotate 9`입니다. 필수 13개 항목 모두 PASS이고 `logrotate.timer`도 2026-11-14 00:00:01 KST에 설정 설치 후 처음 실행·성공했습니다(로그가 9 MiB 미만이라 순환은 없음, 정상). 화면 증빙 S1~S10(PNG 20장)도 2026-11-18까지 모두 등록됐으며, 남은 것은 Owner의 공식 원문 최종 대조와 최종 검수입니다. 과거 작업 문서(`b4-1-*.md`)의 옛 서술(Agent 없음, 10줄/실행 등)은 기록용이며 이 문서와 [b4-1-final-evidence.md](b4-1-final-evidence.md)가 우선합니다.
+> **현재 상태(2026-11-18 기준):** 수동 기동한 Agent의 정상 상태에서 `monitor.sh`는 `exit 0`, 종료 후에는 `exit 1`을 기록했습니다. 새 로그 기록은 공식 형식이고, 순환 정책은 `size 9M`·`rotate 9`입니다. 11월 14일 00:00:01 KST에 설정 설치 후 처음으로 `logrotate.service`가 성공적으로 실행됐습니다. 운영 로그는 당시 임계값 미만이었습니다. 필수 13개 항목의 기술 검증은 PASS이고 화면 증빙 S1~S10(PNG 20장)은 11월 18일까지 등록했습니다. 공식 원문 최종 대조와 제출 검수는 Owner 단계입니다. [요구사항 수행 내역서](b4-1-final-evidence.md)
 
 B4-2는 B4-1에서 만든 Linux 환경과 `monitor.sh`를 **그대로 재사용**합니다. 이 문서는 B4-2 작업자가 바로 쓸 수 있는 값·명령·주의사항만 모았습니다. 근거와 실측은 [b4-1-final-evidence.md](b4-1-final-evidence.md)와 각 상세 문서에 있습니다.
 
@@ -86,8 +86,8 @@ AGENT_PROCESS_PATTERN=^/opt/agent-app/bin/agent-app-linux-x86   # monitor.sh의 
 | 방화벽 | 비활성 → `WARNING`만(exit 영향 없음). `agent-admin`은 `sudo -n /usr/sbin/ufw status`만 허용(작업 19)되어 실제 상태 판정, 권한 거부 시 `UNKNOWN` |
 | 설정 변수 | `AGENT_PROCESS_PATTERN`(설정됨), 시험용 `MONITOR_CPU_WARN`/`MEM_WARN`/`DISK_WARN`·`MONITOR_LOG_FILE` 등 |
 
-- **Agent가 실행 중이면 `exit 0`, 중지되어 있으면 `exit 1`**(프로세스·포트 FAIL)이 정상 동작입니다. Agent는 상주 서비스가 아니라 필요할 때 `agent-admin`으로 수동 실행합니다(실행 명령: [final-evidence §2.5](b4-1-final-evidence.md)). 그래서 cron 로그에는 Agent 중지 구간이 `PID:N/A`로 남는 것이 정상입니다.
-- 로그를 쓰려면 `agent-core` 그룹이 필요합니다(`agent-admin`은 소속). 다른 계정으로 실행하면 로그 열기 실패 → exit 2.
+- `agent-admin`으로 수동 기동한 Agent가 프로세스·포트 점검을 통과하고 다른 점검 오류가 없으면 `exit 0`입니다. 중지 후 프로세스와 LISTEN 소켓이 없으면 `exit 1`이며, cron 로그의 PID 필드는 `N/A`입니다. [수행 내역서 §2.5](b4-1-final-evidence.md#25-제공-agent-실행--pass)
+- 일반 계정이 기본 로그에 쓰려면 `agent-core` 권한이 필요합니다. 로그 쓰기 실패는 `ERROR`이며, `FAIL`·`PENDING`이 없으면 `exit 2`입니다.
 - 판정 규칙 전체: [b4-1-monitor.md §3–4](b4-1-monitor.md)
 
 ## 6. `monitor.log` 와 logrotate
@@ -134,7 +134,7 @@ orb -m b4-lab sudo bash -s -- remove  < scripts/monitor-cron.sh
 
 ```bash
 git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git && cd Codyssey_B4-1
-scripts/bootstrap-orbstack.sh all                       # = create + apply + verify (새 Machine, 약 1분; cron은 monitor.log 줄 수 증가로 별도 확인)
+scripts/bootstrap-orbstack.sh all                       # = create + apply + verify (cron은 README §5.2에 따라 별도 확인)
 scripts/bootstrap-orbstack.sh check --no-run            # 기존 Machine 점검 (지속 설정 변경 없음, monitor.sh 미실행)
 scripts/bootstrap-orbstack.sh apply --allow-existing    # 차이 나는 단계만 복구 (로그·타 crontab 항목 보존)
 scripts/bootstrap-orbstack.sh snapshot                  # 상태 스냅샷 (Machine 간 비교용)
@@ -160,7 +160,7 @@ scripts/bootstrap-orbstack.sh snapshot                  # 상태 스냅샷 (Mach
 |---|---|
 | 제공 Agent 설치·실행 (실행 계정·명령·Python 요구 확인) | **완료(작업 17)** — `/opt/agent-app/bin/agent-app-linux-x86`(`root:agent-core 0750`) 수동 배포, `agent-admin`으로 실행 |
 | `AGENT_KEY_PATH` 값 | 확정(작업 17): `/opt/agent-app/api_keys` (디렉터리, 안에 `secret.key`) |
-| `AGENT_PROCESS_PATTERN` 설정 → 프로세스 점검 판정 | **설정됨(작업 18)** `^/opt/agent-app/bin/agent-app-linux-x86` → Agent 실행 시 exit 0 |
+| `AGENT_PROCESS_PATTERN` 설정 → 프로세스 점검 판정 | **설정됨(작업 18)** `^/opt/agent-app/bin/agent-app-linux-x86` |
 | Boot Sequence 5단계 `[OK]`, `Agent READY` | PASS(작업 17) |
 | `0.0.0.0:15034` LISTEN, 소유 PID 일치 | PASS(작업 17·18) |
 | `monitor.sh` exit 0 (정상 Health Check) | PASS(작업 18, Agent 실행 중). 중지 시 exit 1 |

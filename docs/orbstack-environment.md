@@ -2,7 +2,7 @@
 
 B4-1 / B4-2 실습환경을 OrbStack Ubuntu Linux Machine으로 구성하는 이유와, 교육장 Mac 초기화 후 복구하는 방법을 정리합니다.
 
-> **현재 상태(2026-11-18 기준, 이 안내가 우선):** Mission Core 설정은 모두 적용·검증됐고 필수 13개 항목의 기술 검증은 PASS입니다([요구사항 수행 내역서](b4-1-final-evidence.md)). 제공 Agent는 확보 후 수동 실행으로 검증했으며(작업 17·18) 저장소에 포함하지 않으므로 복구 때는 수동으로 배치합니다. `monitor.log`는 실행당 공식 형식 한 줄만 기록하므로 `verify --wait-cron`이 세는 `trigger=cron` 문자열은 운영 로그에 남지 않습니다. cron 동작은 줄 수 증가로 확인합니다([README §5.2](../README.md#52-복구-절차)). 아래 머리말과 7장·8장의 "PENDING"·"아직 적용하지 않았습니다"·`verify --wait-cron 240` 서술은 당시 기록입니다.
+> **현재 상태(2026-11-18 기준):** 필수 13개 항목의 기술 검증은 PASS입니다. 제공 Agent는 확보 후 수동 실행으로 검증했으며(작업 17·18), 복구 때는 별도로 배치합니다. `verify --wait-cron`이 세는 `trigger=cron` 문자열은 새 공식 형식 기록에 없으며, 기존 상세 형식 줄에는 남아 있을 수 있습니다. cron 동작은 crontab과 최근 기록의 시각, 줄 수 증가를 함께 봅니다. 아래 머리말과 7장·8장의 "PENDING"·"아직 적용하지 않았습니다"·`verify --wait-cron 240` 서술은 당시 기록입니다. [요구사항 수행 내역서](b4-1-final-evidence.md) · [README §5.2](../README.md#52-복구-절차)
 
 > 이 문서는 **환경 설계 문서**입니다. Machine `b4-lab`은 생성·사전검증(9장)과 SSH 20022 구성·검증(10장), UFW 구성·검증(11장), 사용자·그룹 생성(12장), 그룹 소속·디렉터리 권한/ACL 적용([권한 설계 11장](b4-1-permission-plan.md#11-실제-적용-및-검증-작업-8)), 환경변수 파일 적용([Agent 실행환경](b4-1-agent-runtime.md), `AGENT_KEY_PATH` PENDING)까지, `monitor.sh` 구현·1차 검증([monitor 기록](b4-1-monitor.md), Agent 관련 항목 PENDING), `monitor.log` 누적 기록(작업 11), 로그 순환 설정([로그 순환 기록](b4-1-log-rotation.md), 작업 12), cron 매분 실행([cron 기록](b4-1-cron.md), 작업 13), 복구 자동화([복구 자동화](b4-1-recovery.md), 작업 14)까지 진행했고, 그 외 Mission Core 설정(Agent 기동, 로그, cron)은 아직 적용하지 않았습니다.
 > 명령 예시는 계획 단계의 참고용이며, 실제 적용 시 결과를 확인하고 이 문서를 갱신합니다.

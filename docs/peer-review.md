@@ -4,7 +4,7 @@
 
 - 공식 동료평가 문항 원문은 이 저장소에 없습니다. 아래 확인 항목은 [요구사항 수행 내역서](b4-1-final-evidence.md)의 필수 13개 항목을 기준으로 구성했으며, 평가 통과를 판정하지 않습니다.
 - 모든 명령은 **교육장 Mac 터미널**에서 실행합니다. Mac에는 sudo가 필요 없고, 권한이 필요한 명령은 Machine 안에서 실행됩니다.
-- 표시가 없는 명령은 **조회 전용**입니다. 상태를 바꾸는 명령에는 **[상태 변경]** 표시를 붙였습니다.
+- **[상태 변경]** 표시로 Machine 설정·프로세스·파일을 바꾸는 작업을 구분합니다. `check --no-run`은 점검용 파일을 임시로 전송하고 정리하며, 지속 설정은 바꾸지 않습니다.
 - 시각·PID·사용률은 실행할 때마다 달라집니다. 판단 기준은 아래 "확인할 것"입니다.
 
 ## 0. 시연 준비
@@ -15,7 +15,7 @@ B() { orb -m b4-lab sudo "$@"; }          # Machine 안에서 root로 실행하�
 IP=$(orb -m b4-lab bash -c "ip -4 -o addr show scope global | awk '{print \$4}' | cut -d/ -f1 | head -1"); echo "$IP"
 ```
 
-**Machine이 없을 때**(교육장 Mac 초기화 직후 등): 시연 대신 각 단계의 "근거 화면"을 보여 줍니다. 시간이 있으면 7단계의 `bootstrap-orbstack.sh all`로 환경을 다시 만든 뒤 진행할 수 있지만, 제공 Agent 실행 파일은 별도로 배치해야 4·5단계를 시연할 수 있습니다.
+**Machine이 없을 때**(교육장 Mac 초기화 직후 등)는 각 단계의 근거 화면을 보여 줍니다. 환경을 다시 만드는 명령은 7단계에 있습니다. 4·5단계를 시연하려면 제공 Agent 실행 파일도 배치해야 합니다.
 
 ## 시연 순서 한눈에 보기
 
@@ -44,13 +44,15 @@ README 첫 화면과 §1 구조도를 함께 보며 설명합니다.
 B sshd -T | grep -E '^(port|permitrootlogin) '
 B ss -tlnp | grep sshd
 B ufw status verbose
-for p in 20022 22 15035; do nc -z -G 3 "$IP" $p && echo "$p open" || echo "$p blocked"; done
+for p in 20022 22 15035; do
+  nc -z -G 3 "$IP" "$p" && echo "$p connected" || echo "$p connection failed"
+done
 ```
 
 확인할 것:
 - `port 20022`, `permitrootlogin no`, sshd는 20022에서만 LISTEN(22 없음)
 - `Status: active`, `Default: deny (incoming)`, 허용 규칙은 20022·15034(IPv4·IPv6)뿐
-- Mac에서 20022는 `open`, 22와 15035는 `blocked`
+- Mac에서 20022는 연결 성공, 22와 15035는 연결 실패. 실패 원인을 판단하려면 LISTEN 상태와 UFW 규칙을 함께 봅니다.
 
 설명 포인트: SSH 배너나 TCP 연결 성공은 서버가 응답한다는 뜻이지 로그인 인증 성공과는 다릅니다. root 차단을 설정 때문이라고 판단한 근거(유효한 키로도 `ROOT LOGIN REFUSED`)는 [환경 문서 §10](orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)에 있습니다.
 
@@ -96,7 +98,7 @@ orb -m b4-lab sudo runuser -u agent-admin -- env -i PATH=/usr/bin:/bin HOME=/hom
 
 ```bash
 B pgrep -af '^/opt/agent-app/bin/agent-app-linux-x86'
-B ss -ltnp | grep 15034
+B ss -ltnp 'sport = :15034'
 ```
 
 확인할 것:
@@ -111,22 +113,30 @@ B ss -ltnp | grep 15034
 
 ## 5. 정상·장애 상태의 `monitor.sh`
 
-운영 로그를 건드리지 않도록 임시 로그 파일을 지정해 실행합니다. **[상태 변경: /tmp 임시 파일 생성]**
+터미널 2에서 `agent-admin` 소유의 임시 디렉터리를 만들고, 생성에 성공하면 이어서 점검을 실행합니다. **[상태 변경: 임시 디렉터리·로그 생성]**
 
 ```bash
-# Agent 실행 중 → HEALTHY, exit 0
-B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE=/tmp/peer-review.log \
+DEMO_DIR=$(B runuser -u agent-admin -- mktemp -d /tmp/b4-peer-review.XXXXXX)
+B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_DIR:?}/monitor.log" \
   /opt/agent-app/bin/monitor.sh; echo "MONITOR_EXIT=$?"
 ```
 
-Agent를 종료한 뒤 같은 명령을 다시 실행합니다. **[상태 변경: Agent 종료]**
+시연용 Agent에 종료 신호를 보냅니다. **[상태 변경: Agent 종료]**
 
 ```bash
-B pkill -TERM -f '^/opt/agent-app/bin/agent-app-linux-x86'
-B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE=/tmp/peer-review.log \
+B pkill -TERM -u agent-admin -f '^/opt/agent-app/bin/agent-app-linux-x86'
+B pgrep -af '^/opt/agent-app/bin/agent-app-linux-x86'
+B ss -Hltn 'sport = :15034'
+```
+
+두 조회 명령의 출력이 모두 비면 같은 터미널에서 점검을 다시 실행하고 기록을 확인합니다. **[상태 변경: 임시 로그 추가·정리]**
+
+```bash
+B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_DIR:?}/monitor.log" \
   /opt/agent-app/bin/monitor.sh; echo "MONITOR_EXIT=$?"
-B cat /tmp/peer-review.log
-B rm -f /tmp/peer-review.log                                 # [상태 변경] 임시 로그 정리
+B cat "${DEMO_DIR:?}/monitor.log"
+B runuser -u agent-admin -- rm -- "${DEMO_DIR:?}/monitor.log"
+B runuser -u agent-admin -- rmdir -- "$DEMO_DIR"
 ```
 
 확인할 것:
@@ -145,20 +155,21 @@ B rm -f /tmp/peer-review.log                                 # [상태 변경] �
 B systemctl is-active cron
 B crontab -u agent-admin -l
 B stat -c '%U:%G %a %s' /var/log/agent-app/monitor.log
-B tail -n 3 /var/log/agent-app/monitor.log
 B wc -l /var/log/agent-app/monitor.log; sleep 70; B wc -l /var/log/agent-app/monitor.log
+B tail -n 3 /var/log/agent-app/monitor.log
 B cat /etc/logrotate.d/agent-app
 B logrotate -d /etc/logrotate.d/agent-app 2>&1 | grep -E 'rotating pattern|considering|needs? rotating'
+B systemctl is-active logrotate.timer
 B systemctl list-timers logrotate.timer --no-pager
 ```
 
 확인할 것:
 - cron `active`, `agent-admin` crontab에 `* * * * * MONITOR_TRIGGER=cron /opt/agent-app/bin/monitor.sh …`
 - `monitor.log`는 `agent-admin:agent-core 660`, 최근 줄이 약 1분 간격의 공식 형식
-- 70초 사이 줄 수가 1 이상 증가
+- 수동 점검과 로그 순환이 없는 70초 구간에 줄 수가 1 이상 증가
 - logrotate 정책 `size 9M`·`rotate 9`, `logrotate -d`(시험 모드, 파일 변경 없음)가 `9437184 bytes (9 rotations)`을 인식, 타이머 active
 
-설명 포인트: 9 MiB를 고른 이유와 "하루 한 번 검사하므로 엄격한 크기 제한이 아니다"라는 한계(README §4.4·§7). 운영 로그는 아직 임계값에 도달하지 않아 순환이 없는 것이 정상이며, 순환 동작은 [로그 순환 기록](b4-1-log-rotation.md)의 테스트 Machine 실측이 근거입니다. 파일 전체에는 공식 형식 도입 전의 상세 형식 줄이 남아 있으므로 형식은 최근 줄로 확인합니다.
+운영 로그는 최근 줄로 형식을 확인합니다. 9 MiB를 고른 이유와 순환 실측은 아래 문서를 참고합니다. [README §4.4](../README.md#44-로그-순환-정책) · [로그 순환 기록](b4-1-log-rotation.md)
 
 근거 화면: [S8 운영 로그](evidence/screenshots/S8-monitor-log-2026-11-18.png) · [S9 cron](evidence/screenshots/S9-cron-2026-11-18.png) · [S10-A 정책·타이머](evidence/screenshots/S10-A-logrotate-config-2026-11-18.png) · [S10-B 검증](evidence/screenshots/S10-B-logrotate-verification-2026-11-18.png)
 
@@ -172,7 +183,9 @@ scripts/bootstrap-orbstack.sh check --no-run
 - 단계별 `[OK  ]` 13개와 `== check: ok=13 diff=0 (agent: PENDING)`
 - `agent` 단계의 `[PEND]`는 제공 Agent가 저장소에 없고 수동 배치 대상이라는 안내이며 실패가 아님
 
-설명 포인트: 새 Machine은 `all`, 기존 Machine은 `check --no-run` → 차이가 있을 때만 `apply --allow-existing`(README §5.2). 새 Machine `b4-recovery-test`에서 같은 상태가 재현되고 두 번째 `apply`가 `changed=0`인 기록은 [복구 자동화 문서](b4-1-recovery.md)와 [수행 내역서 §2.12](b4-1-final-evidence.md#212-환경-복구-자동화--pass)에 있습니다.
+새 Machine 구축은 `scripts/bootstrap-orbstack.sh all`로 실행합니다. **[상태 변경: Machine 생성·설정]** 기존 Machine에서 차이가 확인되면 `scripts/bootstrap-orbstack.sh apply --allow-existing`으로 복구합니다. **[상태 변경: 설정 적용]**
+
+새 Machine `b4-recovery-test`의 재구축과 두 번째 `apply`의 `changed=0`은 기록으로 보여 줍니다. [복구 자동화 문서](b4-1-recovery.md) · [수행 내역서 §2.12](b4-1-final-evidence.md#212-환경-복구-자동화--pass)
 
 ## 시연에서 다루지 않는 것
 
