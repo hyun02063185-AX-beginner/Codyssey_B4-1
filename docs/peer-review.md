@@ -68,7 +68,7 @@ B ufw status verbose
 
 운영·개발·테스트 계정에 공용 그룹을 부여하고, 운영·개발 계정에 핵심 그룹을 추가했습니다.
 
-> **구성 참고** · `groupadd agent-core`로 그룹을 만들고 `usermod -aG agent-common,agent-core agent-dev`로 개발 계정의 소속을 추가합니다.
+> **구성 참고** · `useradd -m -s /bin/bash agent-dev`로 계정을 만듭니다. `-m`은 홈 디렉터리를 만들고 `-s`는 로그인 셸을 지정합니다. `groupadd agent-core`로 그룹을 만들고 `usermod -aG agent-common,agent-core agent-dev`로 개발 계정의 소속을 추가합니다.
 
 **시연**
 
@@ -138,7 +138,7 @@ Agent를 `agent-admin` 권한으로 실행하면 시작 점검을 거쳐 TCP 150
 ./scripts/demo-agent.sh --machine "$MACHINE" status
 ```
 
-`start`는 기동 전에 기존 Agent와 포트 사용 여부를 확인합니다. `status`는 프로세스 PID와 15034 리스너의 소유 PID를 보여 줍니다.
+`start`는 기동 전에 기존 Agent와 포트 사용 여부를 확인합니다. `status`는 프로세스 PID와 15034 리스너의 소유 PID를 보여 줍니다. 두 명령은 내부에서 `pgrep -af`로 실행 파일 이름과 일치하는 프로세스의 PID와 명령줄을 찾고, `ss -Hltnp 'sport = :15034'`로 15034에서 LISTEN 중인 TCP 소켓과 소유 프로세스를 조회합니다.
 
 **확인** · 시작 점검 5단계가 모두 `[OK]`이고 `Agent READY`가 나옵니다. `0.0.0.0:15034`의 소유 PID가 Agent 프로세스 목록에 있습니다.
 
@@ -177,7 +177,15 @@ Agent 프로세스 또는 포트 점검이 실패하면 장애로 표시합니�
 
 > **구성 참고** · `monitor.sh`는 제한된 sudo 권한으로 `sudo -n /usr/sbin/ufw status`를 실행합니다. CPU·메모리·디스크의 기본 경고 임계값은 각각 20%·10%·80%입니다.
 
-**시연** · STEP 6에서 시연용 Agent를 직접 시작한 경우 터미널 2에서 실행합니다.
+**시연** · 터미널 2에서 운영 계정의 sudo 권한을 확인합니다.
+
+```bash
+orb -m "$MACHINE" sudo -l -U agent-admin
+```
+
+`sudo -l -U`는 지정한 계정이 sudo로 실행할 수 있는 명령을 보여 줍니다.
+
+STEP 6에서 시연용 Agent를 직접 시작한 경우 이어서 실행합니다.
 
 ```bash
 ./scripts/demo-agent.sh --machine "$MACHINE" stop "${DEMO_RUN:?}" && monitor_demo
@@ -185,7 +193,7 @@ Agent 프로세스 또는 포트 점검이 실패하면 장애로 표시합니�
 
 `stop`은 실행 파일, 시연 식별자, 세션을 확인한 뒤 그 세션에만 종료 신호를 보냅니다. 종료가 확인되면 같은 점검을 다시 실행합니다.
 
-**확인** · `FAIL PROCESS`, `FAIL PORT`, `UNHEALTHY`, `MONITOR_EXIT=1`이 보입니다. UFW 비활성 및 임계값 경고는 기존 검증 결과로 설명합니다. [방화벽·자원 경고 근거](peer-review-details.md#필수-13개-항목과-검증-근거)
+**확인** · 허용 명령은 `(root) NOPASSWD: /usr/sbin/ufw status` 한 개입니다. Agent 종료 후 `FAIL PROCESS`, `FAIL PORT`, `UNHEALTHY`, `MONITOR_EXIT=1`이 보입니다. UFW 비활성 및 임계값 경고는 기존 검증 결과로 설명합니다. [방화벽·자원 경고 근거](peer-review-details.md#필수-13개-항목과-검증-근거)
 
 [미션 스토리 9/13 · 장애와 경고 판정][scene9]
 
@@ -204,7 +212,7 @@ B stat -c '%U:%G %a %n' "$MONITOR_LOG"
 
 `cat`은 STEP 7·8의 시연용 기록을 보여 줍니다. `stat`은 Cron이 쓰는 운영 로그의 소유권과 권한을 보여 줍니다.
 
-**확인** · 정상 점검 줄에는 소켓을 소유한 Agent PID가, 종료 후 점검 줄에는 `PID:N/A`가 기록됩니다. 두 줄에 CPU·MEM·DISK 사용률이 있고, 운영 로그의 권한은 `agent-admin:agent-core 660`입니다.
+**확인** · 정상 점검 줄에는 소켓을 소유한 Agent PID가, 종료 후 점검 줄에는 `PID:N/A`가 기록됩니다. 두 줄에 CPU·MEM·DISK 사용률이 있고, 운영 로그의 권한은 `agent-admin:agent-core 660`입니다. 기존 Agent로 STEP 8을 증빙으로 대체했다면 시연용 로그에는 정상 점검 한 줄만 있고, 그 PID는 STEP 6 `status`의 15034 소유 PID와 같습니다.
 
 [미션 스토리 10/13 · 점검 결과 기록][scene10]
 
@@ -256,7 +264,16 @@ B systemctl list-timers logrotate.timer --no-pager
 
 ## 전체 정리
 
-보안 설정으로 실행 환경을 보호하고, Agent 상태를 점검해 기록합니다. Cron은 점검을 예약하고 Logrotate는 누적 로그를 관리합니다. 시연용 임시 로그 정리와 추가 검증은 [상세 실습 안내서](peer-review-details.md#5-시연용-agent-종료-및-장애-감지-확인)에 있습니다.
+보안 설정으로 실행 환경을 보호하고, Agent 상태를 점검해 기록합니다. Cron은 점검을 예약하고 Logrotate는 누적 로그를 관리합니다.
+
+**정리** · 터미널 2에서 STEP 7의 시연용 로그를 삭제합니다. 기존 Agent를 사용한 경우에도 같습니다.
+
+```bash
+[[ "${DEMO_LOG:-}" == /tmp/b4-peer-monitor.?????? ]] &&
+  B runuser -u agent-admin -- rm -- "$DEMO_LOG" && unset DEMO_LOG
+```
+
+경로가 `mktemp`로 만든 형식과 일치할 때만 운영 계정 권한으로 삭제합니다. 추가 검증은 [상세 실습 안내서](peer-review-details.md#7-준비-상태-다시-점검)에 있습니다.
 
 [미션 스토리 13/13 · 완성된 서버 운영 환경][scene13]
 

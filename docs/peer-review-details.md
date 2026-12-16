@@ -151,12 +151,7 @@ B runuser -u agent-admin -- rm -- "${DEMO_DIR:?}/monitor.log"
 B runuser -u agent-admin -- rmdir -- "$DEMO_DIR"
 ```
 
-동료평가 시연 안내서의 STEP 7에서 만든 임시 로그를 정리할 때는 `DEMO_LOG`를 사용합니다.
-
-```bash
-[[ "${DEMO_LOG:-}" == /tmp/b4-peer-monitor.?????? ]] &&
-  B runuser -u agent-admin -- rm -- "$DEMO_LOG"
-```
+동료평가 시연 안내서로 진행했다면 `DEMO_DIR` 대신 [전체 정리](peer-review.md#전체-정리)의 `DEMO_LOG` 정리 명령을 사용합니다.
 
 ## 6. cron과 로그 관리
 
