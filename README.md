@@ -10,7 +10,83 @@
 
 정상 기동한 Agent는 `HEALTHY`(종료 코드 0), 종료한 Agent는 `UNHEALTHY`(종료 코드 1)로 기록됐습니다. cron 매분 실행과 로그 순환 정책은 화면과 실측 출력으로, 새 Machine에서의 재구축은 실측 출력으로 확인했습니다. 기록된 필수 13개 항목의 기술 검증은 모두 PASS이며, 공식 평가 결과와의 구분은 [§7](#7-구현-범위와-한계)에 정리했습니다. 항목별 근거는 [요구사항 수행 내역서](docs/b4-1-final-evidence.md)에 있습니다.
 
-**목차** — [1. 전체 구조](#1-전체-시스템-구조) · [2. 핵심 구현](#2-핵심-구현과-설계-의도) · [3. monitor.sh](#3-monitorsh-동작-원리) · [4. 검증 결과](#4-실행-및-검증-결과) · [5. 재현 방법](#5-실행-환경과-재현-방법) · [6. 저장소 구조](#6-저장소-구조) · [7. 범위와 한계](#7-구현-범위와-한계) · [8. 학습·평가 자료](#8-학습-및-동료평가-자료)
+**목차** — [0. Quick Start](#0-quick-start--환경-구축-및-시연-준비) · [1. 전체 구조](#1-전체-시스템-구조) · [2. 핵심 구현](#2-핵심-구현과-설계-의도) · [3. monitor.sh](#3-monitorsh-동작-원리) · [4. 검증 결과](#4-실행-및-검증-결과) · [5. 재현 방법](#5-실행-환경과-재현-방법) · [6. 저장소 구조](#6-저장소-구조) · [7. 범위와 한계](#7-구현-범위와-한계) · [8. 학습·평가 자료](#8-학습-및-동료평가-자료)
+
+## 0. Quick Start — 환경 구축 및 시연 준비
+
+OrbStack이 실행 중인 Mac에서 아래 명령을 실행합니다. 자동 구축 대상은 Ubuntu 24.04 Machine `b4-lab`과 그 안의 SSH·UFW, 사용자·그룹, 파일 권한·ACL, 환경변수와 실습용 키(`secret.key`), `monitor.sh`, cron·logrotate입니다. `sudo`는 Machine 안에서만 사용합니다.
+
+### 0.1 저장소 준비 및 환경 구축
+
+처음에는 저장소를 복제합니다. 이미 복제했다면 저장소 디렉터리에서 `orb list`부터 실행합니다.
+
+```bash
+git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git
+cd Codyssey_B4-1
+orb list
+```
+
+**`b4-lab`이 없으면** 다음 명령으로 생성합니다. `all`은 `create`(Machine 생성) → `apply`(설정 적용) → `verify`(설정과 Mac에서의 네트워크 접근 검증)를 순서대로 실행합니다.
+
+```bash
+scripts/bootstrap-orbstack.sh all
+```
+
+**`b4-lab`이 이미 있으면** 먼저 설정을 비교합니다. `--no-run`은 `monitor.sh` 시험 실행을 생략합니다.
+
+```bash
+scripts/bootstrap-orbstack.sh check --no-run
+```
+
+`diff=0`이면 다음 단계로 이동합니다. `[DIFF]`가 나온 경우에만 내용을 확인한 뒤 설정을 적용하고 다시 점검합니다.
+
+```bash
+scripts/bootstrap-orbstack.sh apply --allow-existing && scripts/bootstrap-orbstack.sh check --no-run
+```
+
+**환경 구축 완료**는 신규 Machine의 `all` 성공 또는 기존 Machine의 `diff=0`으로 확인합니다. `agent`의 `[PEND]`는 수동 배치 대상이라는 안내입니다. cron의 실제 예약 실행은 [§5.2](#52-복구-절차)의 방법으로 확인합니다.
+
+### 0.2 제공 Agent 확인 및 수동 설치
+
+제공 Agent 바이너리는 저장소에 없으며 자동 설치되지 않습니다. 먼저 Machine에 배치된 파일의 소유자·그룹·권한을 확인합니다. `root:agent-core 750`으로 표시되면 기존 파일을 사용합니다.
+
+```bash
+orb -m b4-lab sudo stat -c '%U:%G %a %n' /opt/agent-app/bin/agent-app-linux-x86
+```
+
+파일이 없으면 제공 ZIP을 Mac에서 풀고 원본을 확인합니다. 아래 경로는 `~/Downloads/agent-app`에 푼 예시입니다. `file`의 `ELF 64-bit`·`x86-64`가 Machine의 `x86_64`와 맞는지 확인하고, SHA-256은 [제공 파일 확인 기록](docs/b4-1-agent-runtime.md#제공-파일-확인)과 대조합니다.
+
+```bash
+AGENT_SRC="$HOME/Downloads/agent-app/agent-app-linux-x86"
+file "$AGENT_SRC"
+shasum -a 256 "$AGENT_SRC"
+orb -m b4-lab uname -m
+```
+
+원본 확인이 끝나면 Mac 터미널에서 Machine으로 전송해 설치합니다.
+
+```bash
+orb -m b4-lab sudo install -o root -g agent-core -m 0750 \
+  /dev/stdin /opt/agent-app/bin/agent-app-linux-x86 < "$AGENT_SRC"
+```
+
+### 0.3 Agent 기동 및 시연 확인
+
+시작 전에 Agent 프로세스와 TCP 15034의 LISTEN 상태를 조회합니다.
+
+```bash
+orb -m b4-lab sudo pgrep -af '^/opt/agent-app/bin/agent-app-linux-x86'
+orb -m b4-lab sudo ss -Hltnp 'sport = :15034'
+```
+
+두 명령 모두 출력이 없을 때만 아래 명령을 실행합니다. Agent가 이미 실행 중이면 기존 프로세스의 LISTEN 상태를 확인해 시연에 사용합니다. 다른 프로세스가 15034를 사용 중이면 Owner에게 확인합니다.
+
+```bash
+orb -m b4-lab sudo runuser -u agent-admin -- env -i PATH=/usr/bin:/bin HOME=/home/agent-admin \
+  bash -c 'cd ~; set -a; . /etc/default/agent-app; set +a; exec setsid /opt/agent-app/bin/agent-app-linux-x86'
+```
+
+**Agent 기동 성공**은 Boot Sequence 5단계 `[OK]`와 `Agent READY`로 확인합니다. 별도 터미널에서 위 조회 명령을 다시 실행해 `0.0.0.0:15034`의 LISTEN 소켓을 Agent PID가 소유하는지 확인합니다. 정상·장애 상태와 cron 시연은 [동료평가 안내서](docs/peer-review.md)를 따릅니다.
 
 ## 1. 전체 시스템 구조
 
@@ -255,35 +331,14 @@ Mac이 초기화되면 Machine도 사라질 수 있으므로, 관리 대상 설�
 
 ### 5.2 복구 절차
 
-```mermaid
-flowchart TD
-    A["Mac에서 저장소 clone"] --> B{"b4-lab Machine이 있는가?"}
-    B -- "없음" --> C["bootstrap-orbstack.sh all<br/>create → apply → verify"]
-    B -- "있음" --> D["bootstrap-orbstack.sh check --no-run<br/>상태 변경 없이 단계별 OK / DIFF"]
-    D -- "diff=0" --> OK["설정 복구 불필요"]
-    D -- "차이 있음" --> E["bootstrap-orbstack.sh apply --allow-existing<br/>차이 나는 단계만 복구"]
-    E --> D
-    C --> M["수동 준비: 제공 Agent 배치 · SSH 키"]
-    OK --> M
-```
+복구 명령은 [Quick Start](#0-quick-start--환경-구축-및-시연-준비)에 있습니다.
 
-```bash
-git clone https://github.com/hyun02063185-AX-beginner/Codyssey_B4-1.git
-cd Codyssey_B4-1
-
-# 새 Machine: 생성 → 설정 적용 → 검증(SSH 배너, UFW 허용/차단, 임시 로그로 monitor.sh 시험)
-scripts/bootstrap-orbstack.sh all
-
-# 이미 있는 Machine: 먼저 상태를 바꾸지 않는 점검부터
-scripts/bootstrap-orbstack.sh check --no-run
-scripts/bootstrap-orbstack.sh apply --allow-existing   # 차이가 확인된 경우에만
-```
-
-- `apply`는 B4-1 데이터가 이미 있는 Machine에서는 `--allow-existing` 없이 실행을 거부합니다. 실수로 기존 환경을 덮어쓰지 않기 위한 보호 장치입니다.
+- `check --no-run`은 점검 파일을 임시로 전송하고 정리하며 지속 설정을 바꾸지 않습니다. `apply`는 차이가 있는 단계만 적용하고 실패한 단계에서 멈춥니다. 기존 B4-1 데이터가 있는 Machine에는 `--allow-existing`이 필요합니다.
 - SSH 설정을 바꿀 때는 서비스를 재시작하기 전에 `sshd -t`·`sshd -T`로 먼저 검증하고, 충돌이 있으면 원래 설정으로 되돌린 채 멈춥니다.
 - 다른 이름의 Machine은 `--machine NAME`으로 지정합니다. 기존 Machine을 삭제하거나 초기화하는 기능은 없습니다.
-- 제공 Agent 실행 파일(`/opt/agent-app/bin/agent-app-linux-x86`, `root:agent-core 0750`), Mac의 SSH 키, 이전 Machine에 쌓인 `monitor.log` 이력은 별도로 준비합니다. 스크립트는 키 파일이 없으면 실습용 고정 문자열로 `secret.key`를 생성합니다. [Agent 실행 기록](docs/b4-1-agent-runtime.md)
-- cron 동작은 수동 점검과 로그 순환이 없는 구간에서 crontab 설정과 `monitor.log`의 줄 수 증가 및 최근 시각을 함께 확인합니다. `verify --wait-cron`은 `trigger=cron` 문자열의 증가량을 세므로 새 형식의 기록은 집계하지 못합니다.
+- `verify`는 임시 로그로 `monitor.sh`를 시험하고 Mac에서 SSH 배너와 UFW 허용·차단을 확인합니다. Agent가 꺼져 있으면 `monitor.sh`의 `exit 1`은 예상된 장애 감지로 처리합니다.
+- `apply`는 `secret.key`가 없으면 실습용 고정 문자열로 생성합니다. Mac의 SSH 키와 이전 Machine의 `monitor.log` 이력은 별도로 준비합니다.
+- `verify --wait-cron`은 예전 상세 로그의 `trigger=cron` 줄만 세므로 현재 공식 형식의 예약 실행을 집계하지 못합니다. 수동 점검과 로그 순환이 없는 구간에서 crontab 설정, `monitor.log`의 줄 수 증가, 최근 기록 시각을 함께 확인합니다. [cron 시연 명령](docs/peer-review.md#6-cron과-로그-관리)
 
 상세 절차와 재구축 검증 결과는 [복구 자동화 문서](docs/b4-1-recovery.md)에 있습니다.
 
