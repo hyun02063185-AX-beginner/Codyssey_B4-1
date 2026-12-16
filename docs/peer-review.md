@@ -2,7 +2,7 @@
 
 [README Quick Start](../README.md#0-quick-start--환경-구축-및-시연-준비)에서 실습 환경을 미리 준비합니다. 시연은 STEP 0~5에 4분, STEP 6~8에 4분, STEP 9~11과 정리에 4분을 잡습니다. 각 STEP의 결과를 확인한 뒤 하단의 미션 스토리에서 개념을 설명합니다.
 
-`구성 참고`는 환경을 만들 때 사용한 명령입니다. 시연에서는 `시연` 코드 블록을 실행합니다. 전체 명령과 필수 13개 항목별 근거는 [상세 실습 안내서](peer-review-details.md)와 [요구사항 수행 내역서](b4-1-final-evidence.md)에 있습니다.
+`구성 참고`는 환경을 만들 때 사용한 명령입니다. 시연에서는 `시연` 코드 블록을 실행합니다. 전체 명령과 필수 13개 항목별 근거는 [상세 실습 안내서](peer-review-details.md)와 [요구사항 수행 내역서](b4-1-final-evidence.md)에 있습니다. 명령어와 옵션의 의미는 각 STEP 하단의 [명령어 해설](peer-review-command-guide.md) 링크에서 확인합니다.
 
 ## STEP 0. Linux 서버 준비
 
@@ -25,7 +25,7 @@ orb list
 
 **확인** · `b4-lab`이 `running`이며 `ubuntu noble amd64`로 표시됩니다.
 
-[미션 스토리 1/13 · Linux 서버 준비][scene1]
+[미션 스토리 1/13 · Linux 서버 준비][scene1] · [명령어 해설 · STEP 0](peer-review-command-guide.md#step-0-linux-서버-준비)
 
 ## STEP 1. SSH 원격 접속
 
@@ -44,7 +44,7 @@ nc -zv -G 3 "${MACHINE}.orb.local" 20022
 
 **확인** · `port 20022`, `permitrootlogin no`가 나오고 20022 연결이 성공합니다.
 
-[미션 스토리 2/13 · SSH 원격 접속 환경 구성][scene2]
+[미션 스토리 2/13 · SSH 원격 접속 환경 구성][scene2] · [명령어 해설 · STEP 1](peer-review-command-guide.md#step-1-ssh-원격-접속)
 
 ## STEP 2. 방화벽
 
@@ -62,7 +62,7 @@ B ufw status verbose
 
 **확인** · `Status: active`, `deny (incoming)`, TCP 20022·15034의 `ALLOW IN` 규칙이 보입니다. IPv6 규칙은 `(v6)`로 표시됩니다.
 
-[미션 스토리 3/13 · 방화벽 설정][scene3]
+[미션 스토리 3/13 · 방화벽 설정][scene3] · [명령어 해설 · STEP 2](peer-review-command-guide.md#step-2-방화벽)
 
 ## STEP 3. 사용자와 그룹
 
@@ -80,7 +80,7 @@ B getent group agent-common agent-core
 
 **확인** · `agent-common`은 `agent-admin`·`agent-dev`·`agent-test`, `agent-core`는 `agent-admin`·`agent-dev`입니다.
 
-[미션 스토리 4/13 · 사용자와 그룹 구성][scene4]
+[미션 스토리 4/13 · 사용자와 그룹 구성][scene4] · [명령어 해설 · STEP 3](peer-review-command-guide.md#step-3-사용자와-그룹)
 
 ## STEP 4. 디렉터리 접근 권한
 
@@ -100,7 +100,7 @@ B runuser -u agent-test -- ls /opt/agent-app/api_keys
 
 **확인** · 기본 ACL에 `default:group:agent-core:rwx`가 있습니다. 개발 계정에는 `secret.key` 파일명이 보이고, 테스트 계정은 `Permission denied`를 받습니다.
 
-[미션 스토리 5/13 · 디렉터리 접근 권한 설정][scene5]
+[미션 스토리 5/13 · 디렉터리 접근 권한 설정][scene5] · [명령어 해설 · STEP 4](peer-review-command-guide.md#step-4-디렉터리-접근-권한)
 
 ## STEP 5. 환경변수
 
@@ -118,7 +118,7 @@ B grep -E '^AGENT_(HOME|PORT|UPLOAD_DIR|KEY_PATH|LOG_DIR)=' /etc/default/agent-a
 
 **확인** · 포트는 `15034`이고, `AGENT_KEY_PATH`는 키 파일이 들어 있는 디렉터리 `/opt/agent-app/api_keys`입니다.
 
-[미션 스토리 6/13 · 환경변수를 이용한 프로그램 실행 환경 설정][scene6]
+[미션 스토리 6/13 · 환경변수를 이용한 프로그램 실행 환경 설정][scene6] · [명령어 해설 · STEP 5](peer-review-command-guide.md#step-5-환경변수)
 
 ## STEP 6. Agent 실행
 
@@ -144,7 +144,7 @@ Agent를 `agent-admin` 권한으로 실행하면 시작 점검을 거쳐 TCP 150
 
 이미 실행 중인 Agent가 리스너를 소유하면 STEP 7에서 정상 상태를 확인하고, STEP 8은 장애 증빙으로 설명합니다. 다른 프로그램이 리스너를 소유하면 현재 상태를 유지하고 Owner에게 확인합니다. [장애 감지 증빙](evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png)
 
-[미션 스토리 7/13 · 제공 Agent 실행과 시작 점검][scene7]
+[미션 스토리 7/13 · 제공 Agent 실행과 시작 점검][scene7] · [명령어 해설 · STEP 6](peer-review-command-guide.md#step-6-agent-실행)
 
 ## STEP 7. 모니터링 스크립트
 
@@ -169,7 +169,7 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 
 **확인** · `agent-dev:agent-core 750`, `OK PROCESS`, 소켓 소유 PID가 일치하는 `OK PORT`, `HEALTHY`, `MONITOR_EXIT=0`이 보입니다.
 
-[미션 스토리 8/13 · Bash 점검 스크립트 monitor.sh 작성][scene8]
+[미션 스토리 8/13 · Bash 점검 스크립트 monitor.sh 작성][scene8] · [명령어 해설 · STEP 7](peer-review-command-guide.md#step-7-모니터링-스크립트)
 
 ## STEP 8. 장애와 경고 판정
 
@@ -195,7 +195,7 @@ STEP 6에서 시연용 Agent를 직접 시작한 경우 이어서 실행합니�
 
 **확인** · 허용 명령은 `(root) NOPASSWD: /usr/sbin/ufw status` 한 개입니다. Agent 종료 후 `FAIL PROCESS`, `FAIL PORT`, `UNHEALTHY`, `MONITOR_EXIT=1`이 보입니다. UFW 비활성 및 임계값 경고는 기존 검증 결과로 설명합니다. [방화벽·자원 경고 근거](peer-review-details.md#필수-13개-항목과-검증-근거)
 
-[미션 스토리 9/13 · 장애와 경고 판정][scene9]
+[미션 스토리 9/13 · 장애와 경고 판정][scene9] · [명령어 해설 · STEP 8](peer-review-command-guide.md#step-8-장애와-경고-판정)
 
 ## STEP 9. 로그 기록
 
@@ -214,7 +214,7 @@ B stat -c '%U:%G %a %n' "$MONITOR_LOG"
 
 **확인** · 정상 점검 줄에는 소켓을 소유한 Agent PID가, 종료 후 점검 줄에는 `PID:N/A`가 기록됩니다. 두 줄에 CPU·MEM·DISK 사용률이 있고, 운영 로그의 권한은 `agent-admin:agent-core 660`입니다. 기존 Agent로 STEP 8을 증빙으로 대체했다면 시연용 로그에는 정상 점검 한 줄만 있고, 그 PID는 STEP 6 `status`의 15034 소유 PID와 같습니다.
 
-[미션 스토리 10/13 · 점검 결과 기록][scene10]
+[미션 스토리 10/13 · 점검 결과 기록][scene10] · [명령어 해설 · STEP 9](peer-review-command-guide.md#step-9-로그-기록)
 
 <a name="6-cron과-로그-관리"></a>
 
@@ -241,7 +241,7 @@ B tail -n 2 "$MONITOR_LOG"
 
 **확인** · Cron은 `active`이고 `* * * * *`로 시작하는 `monitor.sh` 작업이 있습니다. 같은 inode의 운영 로그에서 줄 수가 늘고 최근 기록 시각은 약 1분 차이입니다.
 
-[미션 스토리 11/13 · cron을 이용한 자동 점검][scene11]
+[미션 스토리 11/13 · cron을 이용한 자동 점검][scene11] · [명령어 해설 · STEP 10](peer-review-command-guide.md#step-10-cron)
 
 ## STEP 11. Logrotate
 
@@ -260,7 +260,7 @@ B systemctl list-timers logrotate.timer --no-pager
 
 **확인** · `monitor.log`에 `9437184 bytes (9 rotations)`가 표시되고 `logrotate.timer`에 다음 검사 시각이 보입니다.
 
-[미션 스토리 12/13 · logrotate를 이용한 로그 관리][scene12]
+[미션 스토리 12/13 · logrotate를 이용한 로그 관리][scene12] · [명령어 해설 · STEP 11](peer-review-command-guide.md#step-11-logrotate)
 
 ## 전체 정리
 
@@ -275,7 +275,7 @@ B systemctl list-timers logrotate.timer --no-pager
 
 경로가 `mktemp`로 만든 형식과 일치할 때만 운영 계정 권한으로 삭제합니다. 추가 검증은 [상세 실습 안내서](peer-review-details.md#7-준비-상태-다시-점검)에 있습니다.
 
-[미션 스토리 13/13 · 완성된 서버 운영 환경][scene13]
+[미션 스토리 13/13 · 완성된 서버 운영 환경][scene13] · [명령어 해설 · 전체 정리](peer-review-command-guide.md#전체-정리)
 
 [scene1]: https://hyun02063185-ax-beginner.github.io/codyssey-mission-tech-glossary/#/missions/main-M07/story?scene=1
 [scene2]: https://hyun02063185-ax-beginner.github.io/codyssey-mission-tech-glossary/#/missions/main-M07/story?scene=2
