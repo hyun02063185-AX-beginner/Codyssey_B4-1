@@ -438,7 +438,7 @@ default:group:agent-core:rwx
 |---|---|
 | `# flags: -s-` | setgid가 켜져 있음(`2770`의 `2`) |
 | `default:` 로 시작하는 줄 | 새로 만들 파일에 적용할 기본 ACL |
-| `default:group:agent-core:rwx` | 새 파일도 agent-core 구성원이 읽고 쓸 수 있음 |
+| `default:group:agent-core:rwx` | 안에 새로 만든 파일·디렉터리에 `group:agent-core` 항목이 복사됨. 실제 권한은 아래 *기본 ACL 상속과 파일 생성 권한* 참고 |
 
 2~3줄 · 결과 종류: **실제 동작 확인**
 
@@ -454,10 +454,25 @@ ls: cannot open directory '/opt/agent-app/api_keys': Permission denied
 
 `Permission denied`는 오류가 아니라 **의도한 차단이 작동했다는 증거**입니다.
 
+*기본 ACL 상속과 파일 생성 권한*
+
+새 파일의 권한은 두 가지가 함께 정합니다.
+
+1. **생성 권한** — 파일을 만드는 프로그램이 요청하는 권한. 일반 파일은 보통 `rw-rw-rw-`(0666), 디렉터리는 `rwxrwxrwx`(0777)이며, 프로그램에 따라 더 좁게 요청하기도 합니다(예: `mktemp`는 0600).
+2. **상속되는 기본 ACL** — 상위 디렉터리에 기본 ACL이 있으면 새 항목은 그 항목들을 물려받고, 이때 **umask는 적용되지 않습니다**. 대신 생성 권한이 상속된 ACL의 상한이 됩니다(그룹 쪽은 `mask`가 생성 권한의 그룹 자리로 제한됨).
+
+| 새로 만드는 것 | 생성 권한 | 상속 결과 | agent-core 구성원의 실제 권한 |
+|---|---|---|---|
+| 일반 파일(편집기, `touch`, `>` 등) | 0666 | `group:agent-core:rwx`, `mask::rw-` | 읽기·쓰기 `rw-` |
+| 하위 디렉터리(`mkdir`) | 0777 | `group:agent-core:rwx`, `mask::rwx` | 모두 `rwx`, 기본 ACL도 다시 상속 |
+| 0600으로 만드는 파일(`mktemp` 등) | 0600 | `mask::---` | 권한 없음 |
+
+즉 기본 ACL은 **생성 권한이 허용하는 범위 안에서** 그룹 권한을 보장합니다. 기본 ACL에 `x`가 있어도 0666으로 만든 파일에 실행 권한이 생기지는 않고, 프로그램이 좁게 요청한 권한을 넓히지도 않습니다. setgid는 새 항목의 **소유 그룹**을 `agent-core`로, 기본 ACL은 그 **권한 항목**을 정한다는 점이 다릅니다.
+
 **⑤ 설명 포인트**
 
 - `2770`은 "소유자·그룹만 접근, 새 파일은 그룹 상속"을 뜻합니다.
-- 기본 ACL은 사용자의 umask가 그룹 쓰기 권한을 지우는 문제를 막습니다.
+- 기본 ACL이 있으면 umask 대신 생성 권한과 상속 ACL로 새 파일 권한이 정해집니다. 그래서 umask가 `022`여도 일반 파일은 agent-core 구성원이 읽고 쓸 수 있습니다.
 - 같은 명령을 계정만 바꿔 실행해 권한 설계를 실제 결과로 비교합니다.
 
 [↑ 실습 STEP 4](peer-review.md#step-4-디렉터리-접근-권한)
@@ -569,12 +584,12 @@ runuser -u agent-admin -- env -i --default-signal=INT PATH=/usr/bin:/bin HOME=/h
 | `runuser -u agent-admin --` | 운영 계정 권한으로 실행([STEP 4](#step-4-디렉터리-접근-권한)) |
 | `env -i` | 환경변수를 **모두 비운 뒤** 뒤에 적은 `PATH`, `HOME`만 설정. root 셸의 값이 섞이지 않습니다 |
 | `--default-signal=INT` | 중단 신호(SIGINT)를 기본 동작으로 되돌림. 나중에 `stop`의 종료 요청이 무시되지 않게 합니다 |
-| `setsid` | 새 **세션**을 만들어 실행. Agent와 그 자식 프로세스가 하나의 묶음(세션·프로세스 그룹)이 됩니다 |
+| `setsid` | 새 **세션**과 그 안의 새 **프로세스 그룹**을 만들어 실행. 시작한 프로세스가 세션 리더이자 그룹 리더가 됩니다([STEP 8](#step-8-장애와-경고-판정)) |
 | `--fork` | 새 프로세스를 만들어 세션을 시작 |
 | `--wait` | Agent가 끝날 때까지 기다림. 그래서 터미널 1은 Agent 출력 화면으로 유지됩니다 |
 | `bash -c '…'` 내부 | `cd $HOME` → `set -a; . /etc/default/agent-app; set +a`([STEP 5](#step-5-환경변수)) → 시연 식별자 UUID 생성 → `DEMO_RUN=PID:UUID` 출력 → `exec`로 Agent 실행 |
 
-`exec`는 현재 프로세스를 Agent로 **바꿔치기**하므로 PID가 그대로 유지됩니다. 그래서 `DEMO_RUN`의 PID는 Agent의 PID이자 세션 번호가 됩니다. 터미널 2에 `DEMO_RUN=…` 줄을 붙여 넣는 것은 그 값으로 셸 변수 `DEMO_RUN`을 만드는 변수 대입입니다.
+`exec`는 현재 프로세스를 Agent로 **바꿔치기**하므로 PID가 그대로 유지됩니다. 그래서 `DEMO_RUN`의 PID는 Agent의 PID이면서 세션 번호(SID)와 프로세스 그룹 번호(PGID)와도 같습니다. 터미널 2에 `DEMO_RUN=…` 줄을 붙여 넣는 것은 그 값으로 셸 변수 `DEMO_RUN`을 만드는 변수 대입입니다.
 
 *`status`가 내부에서 실행하는 조회 명령*
 
@@ -700,6 +715,15 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 
 모든 명령은 끝날 때 **종료 코드**(exit code)라는 숫자를 남깁니다. `0`은 성공, 그 밖의 숫자는 실패나 특정 상태를 뜻합니다. `$?`는 **바로 직전 명령의 종료 코드**입니다. `monitor.sh`의 종료 코드는 `runuser`, `sudo`, `orb`를 거쳐 Mac까지 그대로 전달되므로, Mac에서 `$?`로 판정 결과를 숫자로 받을 수 있습니다. 숫자별 의미는 [STEP 8](#step-8-장애와-경고-판정)에 있습니다.
 
+*`MONITOR_EXIT` 값과 함수 자체의 종료 코드*
+
+| 구분 | 값 | 확인 방법 |
+|---|---|---|
+| `MONITOR_EXIT=` 뒤의 숫자 | `monitor.sh`의 종료 코드(`rc`). 판정 결과 0·1·2 | 화면 출력 |
+| `monitor_demo` 함수의 종료 코드 | 함수의 마지막 명령 `printf`의 종료 코드. 출력에 성공하면 **판정과 관계없이 0** | 함수 실행 직후 `$?` |
+
+`|| rc=$?`가 `monitor.sh`의 실패 코드를 변수로 옮겨 담기 때문에 함수는 장애를 확인해도 실패로 끝나지 않습니다. 따라서 판정 결과는 `$?`가 아니라 출력된 `MONITOR_EXIT` 값으로 읽습니다. STEP 8의 `stop … && monitor_demo`에서 `&&`가 확인하는 것도 `stop`의 성공 여부이지 점검 결과가 아닙니다.
+
 *임시 로그의 역할* · 시연 결과가 cron이 매분 쓰는 운영 로그(`monitor.log`)에 섞이지 않도록 별도 파일에 기록합니다. STEP 9에서 이 파일만 읽어 시연 기록을 보여 주고, [전체 정리](#전체-정리)에서 삭제합니다.
 
 **④ 결과와 해석**
@@ -733,7 +757,7 @@ MONITOR_EXIT=0
 | `[OK] FIREWALL` | UFW가 켜져 있음 |
 | CPU·MEM·DISK | 사용률이 임계값 이하 |
 | `SUMMARY result=HEALTHY exit=0` | 최종 판정 정상 |
-| `MONITOR_EXIT=0` | 함수가 받은 실제 종료 코드도 0 |
+| `MONITOR_EXIT=0` | 변수 `rc`에 저장된 **`monitor.sh`의** 종료 코드가 0 |
 
 > **구성 참고** · `install -o agent-dev -g agent-core -m 0750 bin/monitor.sh /opt/agent-app/bin/monitor.sh` — 위 권한으로 스크립트를 배치합니다.
 
@@ -741,7 +765,7 @@ MONITOR_EXIT=0
 
 - `750` 권한과 그룹 소속 덕분에 운영 계정은 실행만 가능하고 스크립트를 고칠 수 없습니다.
 - `env -i`로 cron과 비슷한 빈 환경을 만들고, `${DEMO_LOG:?}`로 운영 로그에 시연 기록이 섞이는 것을 막습니다.
-- 화면의 `SUMMARY`와 함수가 출력한 `MONITOR_EXIT`가 같은 값임을 보여 줍니다.
+- 화면의 `SUMMARY … exit=`와 `MONITOR_EXIT`가 같은 값임을 보여 줍니다. 이 값은 `monitor.sh`의 종료 코드이며, `monitor_demo` 함수 자체는 출력에 성공하면 0으로 끝납니다.
 
 [↑ 실습 STEP 7](peer-review.md#step-7-모니터링-스크립트)
 
@@ -775,8 +799,8 @@ orb -m "$MACHINE" sudo -l -U agent-admin
    - 값의 형식이 `숫자:UUID`인가
    - 그 PID의 실행 파일이 제공 Agent인가(`/proc/PID/exe`)
    - 그 프로세스의 환경변수에 시연 식별자(`B4_DEMO_ID`)가 있는가
-   - 그 PID가 `setsid`로 만든 세션의 대표인가
-3. 통과하면 `kill -INT -- -PID`로 **세션 전체**(부모·자식 Agent)에 중단 신호를 보내고, 최대 약 6초 동안 종료를 확인합니다.
+   - 그 PID의 프로세스 그룹 번호(PGID)와 세션 번호(SID)가 모두 자기 PID와 같은가(`setsid`로 시작한 리더인가)
+3. 통과하면 `kill -INT -- -PID`로 **그 프로세스 그룹**(부모·자식 Agent)에 중단 신호를 보내고, 약 0.2초 간격으로 최대 약 6초 동안 그룹에 남은 프로세스가 없는지 확인합니다.
 4. `&&` — 종료가 확인된 경우에만 `monitor_demo`로 같은 점검을 다시 실행합니다.
 
 *종료 신호*
@@ -788,7 +812,18 @@ orb -m "$MACHINE" sudo -l -U agent-admin
 | `SIGKILL` (`-KILL`) | 강제 종료. 프로그램이 거부할 수 없음 | 사용하지 않음 |
 | `-0` | 신호를 보내지 않고 프로세스 존재 여부만 확인 | 종료 확인 반복에 사용 |
 
-`kill`의 대상 앞에 `-`를 붙인 `-PID`는 "그 번호의 **프로세스 그룹** 전체"를 뜻합니다. 그 앞의 `--`는 `-PID`를 옵션으로 오해하지 않게 합니다.
+`kill`의 대상 앞에 `-`를 붙인 `-PID`는 "그 번호의 **프로세스 그룹** 전체"를 뜻합니다. 그 앞의 `--`는 `-PID`를 옵션으로 오해하지 않게 합니다. `kill -0 -- -PID`도 같은 방식으로 그룹 안에 살아 있는 프로세스가 있는지만 확인합니다.
+
+*세션과 프로세스 그룹*
+
+| 구분 | 프로세스 그룹 | 세션 |
+|---|---|---|
+| 뜻 | 신호를 함께 받는 프로세스 묶음 | 프로세스 그룹 여러 개를 담는 더 큰 묶음(보통 터미널 하나에 대응) |
+| 번호 | PGID = 그룹 리더의 PID | SID = 세션 리더의 PID |
+| 이 시연에서 | `setsid`가 세션과 함께 만든 새 그룹. Agent가 그룹 리더라 PGID = Agent PID | `setsid`가 새로 만든 세션. Agent가 세션 리더라 SID = Agent PID |
+| `kill`과의 관계 | `kill -- -PGID`의 대상 | `kill`로 세션 전체를 직접 지정하는 방법은 없음 |
+
+Agent가 만든 자식 프로세스는 스스로 그룹을 바꾸지 않는 한 부모의 프로세스 그룹에 남으므로, 그룹에 보낸 신호를 함께 받습니다. `stop`이 SID까지 확인하는 이유는 이 그룹이 `setsid`로 새로 만든 시연용 묶음인지 검증하기 위해서입니다. 신호의 대상은 세션이 아니라 프로세스 그룹입니다.
 
 **④ 결과와 해석**
 
@@ -823,8 +858,10 @@ MONITOR_EXIT=1
 |---|---|---|
 | `OK` | 점검 통과 | 없음 |
 | `WARNING` | 방화벽 비활성, CPU > 20%, MEM > 10%, DISK > 80% | 경고만 표시. **판정은 그대로 HEALTHY** |
-| `FAIL` / `PENDING` | Agent 프로세스 없음, 포트 LISTEN 없음, 소유 PID 불일치 / 확인 불가 | UNHEALTHY |
-| `ERROR` | 설정 파일 없음, 필요한 명령 없음, 로그 기록 실패 등 점검 도구 자체의 문제 | FAIL이 없으면 MONITOR_ERROR |
+| `UNKNOWN` | sudo 거부 등으로 방화벽 상태를 읽을 수 없음 | 없음 |
+| `FAIL` | Agent 프로세스 없음, 15034 LISTEN 없음, `0.0.0.0`이 아닌 주소에서만 LISTEN, 소켓 소유 PID가 Agent가 아님 | 1개 이상이면 **UNHEALTHY(1)** |
+| `PENDING` | 정상인지 **확인할 수 없음**: 프로세스 식별 패턴 미설정, IPv6 와일드카드(`[::]`)에서만 LISTEN, 소켓 소유 PID가 보이지 않음 | 1개 이상이면 **UNHEALTHY(1)**. FAIL과 같게 취급 |
+| `ERROR` | 설정 파일 없음, 필요한 명령 없음, 수집 실패, 로그 기록 실패 등 점검 도구 자체의 문제 | FAIL·PENDING이 하나도 없을 때만 **MONITOR_ERROR(2)** |
 
 임계값은 "초과"(`>`)로 비교하므로 정확히 20%인 CPU는 경고가 아닙니다.
 
@@ -832,17 +869,19 @@ MONITOR_EXIT=1
 
 | 종료 코드 | `SUMMARY result=` | 의미 |
 |---|---|---|
-| `0` | `HEALTHY` | Agent 프로세스와 포트가 모두 정상(경고는 있을 수 있음) |
-| `1` | `UNHEALTHY` | Agent 장애 확인 또는 정상임을 확인할 수 없음 |
-| `2` | `MONITOR_ERROR` | 점검 도구·설정 오류. 장애(1)가 함께 있으면 1이 우선 |
+| `0` | `HEALTHY` | FAIL·PENDING·ERROR가 모두 0개. WARNING·UNKNOWN은 있을 수 있음 |
+| `1` | `UNHEALTHY` | FAIL 또는 PENDING이 1개 이상. ERROR가 함께 있어도 1 |
+| `2` | `MONITOR_ERROR` | FAIL·PENDING은 0개이고 ERROR가 1개 이상 |
+
+판정 순서는 `monitor.sh`의 `verdict` 함수와 같습니다. ① FAIL+PENDING이 있으면 1 → ② 없고 ERROR가 있으면 2 → ③ 둘 다 없으면 0. 단, 필요한 명령이 없거나 설정 파일·설정값이 잘못되면 스크립트는 Agent 점검 **전에** 끝나므로, Agent 상태와 관계없이 2가 됩니다(이 경우 로그 기록도 남지 않음).
 
 UFW 비활성과 임계값 경고는 시연 중 방화벽을 끄거나 부하를 만들지 않기 위해 기존 검증 결과로 설명합니다.
 
 **⑤ 설명 포인트**
 
 - 운영 계정의 sudo는 `ufw status` 한 명령으로 제한해, 점검에 필요한 권한만 줍니다(최소 권한).
-- `stop`은 여러 조건을 확인한 뒤 시연용으로 띄운 세션에만 신호를 보내므로 다른 프로세스를 잘못 끄지 않습니다.
-- 경고(WARNING)는 종료 코드를 바꾸지 않고, 장애(FAIL)만 종료 코드 1로 이어집니다.
+- `stop`은 여러 조건을 확인한 뒤 시연용으로 띄운 Agent의 프로세스 그룹에만 신호를 보내므로 다른 프로세스를 잘못 끄지 않습니다.
+- 경고(WARNING)는 종료 코드를 바꾸지 않습니다. 장애(FAIL)뿐 아니라 정상임을 확인할 수 없는 경우(PENDING)도 종료 코드 1입니다.
 
 [↑ 실습 STEP 8](peer-review.md#step-8-장애와-경고-판정)
 
@@ -889,9 +928,19 @@ B stat -c '%U:%G %a %n' "$MONITOR_LOG"
 | 필드 | 의미 |
 |---|---|
 | `[날짜 시각]` | 점검 시각 |
-| `PID:180047` | 점검 시 확인된 Agent PID. 15034 소켓을 가진 PID를 우선 기록 |
-| `PID:N/A` | Agent 프로세스가 없어 기록할 PID가 없음(N/A = Not Available). 값을 지어내지 않음 |
+| `PID:180047` | 이번 점검에서 확인된 Agent PID. Agent PID 중 15034 소켓을 가진 PID를 우선 기록하고, 그런 PID를 확인할 수 없으면 찾은 Agent PID 중 첫 번째를 기록 |
+| `PID:N/A` | 이번 점검에서 **Agent 프로세스를 확인하지 못해** 기록할 PID가 없음(N/A = Not Available). 값을 지어내지 않음 |
 | `CPU` / `MEM` / `DISK_USED` | 점검 시점의 사용률 |
+
+*`PID:N/A`의 정확한 의미* · `monitor.sh`는 프로세스 점검이 `OK`일 때만 PID를 기록합니다. 그래서 `N/A`는 다음 중 하나입니다.
+
+| 경우 | 화면의 프로세스 점검 |
+|---|---|
+| 패턴과 일치하는 Agent 프로세스가 없음(이번 시연) | `[FAIL] PROCESS` |
+| 프로세스 식별 패턴(`AGENT_PROCESS_PATTERN`)이 설정되지 않음 | `[PENDING] PROCESS` |
+| `pgrep` 실행 자체가 실패 | `[ERROR] PROCESS` |
+
+반대로 Agent 프로세스는 있지만 15034를 LISTEN하지 않으면 PID는 기록되고 판정만 UNHEALTHY가 됩니다. 즉 `PID:N/A`는 "포트 장애"가 아니라 "Agent 프로세스를 확인하지 못함"을 뜻하며, 어느 경우인지는 같은 실행의 화면 출력으로 구분합니다.
 
 첫 줄은 STEP 7(정상), 둘째 줄은 STEP 8(Agent 종료 후)의 기록입니다. 점검 한 번에 한 줄만 추가되며, 화면의 상세 출력은 로그에 남지 않습니다.
 
@@ -907,7 +956,7 @@ agent-admin:agent-core 660 /var/log/agent-app/monitor.log
 
 **⑤ 설명 포인트**
 
-- `PID:N/A`는 장애 상황을 그대로 기록한 결과입니다.
+- `PID:N/A`는 그 점검에서 Agent 프로세스를 확인하지 못했다는 기록입니다. 이번 시연에서는 Agent를 종료했기 때문에 나타났습니다.
 - 시연 기록(임시 로그)과 운영 기록(`monitor.log`)을 분리해 운영 로그를 오염시키지 않습니다.
 
 [↑ 실습 STEP 9](peer-review.md#step-9-로그-기록)
@@ -1113,7 +1162,7 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 | 1 | `"${DEMO_LOG:-}"` | 변수가 없으면 빈 글자로 취급(`:?`와 달리 멈추지 않고 검사를 거짓으로 만듦) |
 | 1 | `== /tmp/b4-peer-monitor.??????` | 따옴표 없는 오른쪽은 **패턴**. `?` 하나는 아무 글자 1개이므로, `mktemp`가 만든 형식과 정확히 같은 경로만 참 |
 | 2 | 줄 끝의 `&&` | 검사가 참일 때만 다음 줄을 실행 |
-| 3 | `runuser -u agent-admin --` | root가 아닌 **임시 파일 소유 계정**으로 삭제. `/tmp`는 파일 주인만 지울 수 있으므로 다른 파일은 지울 수 없음 |
+| 3 | `runuser -u agent-admin --` | root가 아닌 **임시 파일 소유 계정**으로 삭제. 아래 *`/tmp`의 sticky bit와 삭제 권한* 참고 |
 | 3 | `rm -- "$DEMO_LOG"` | 파일 삭제. `--`는 경로가 `-`로 시작해도 옵션으로 해석하지 않게 함 |
 | 4 | `&& unset DEMO_LOG` | 삭제에 성공하면 변수를 지워 같은 명령의 재사용을 막음 |
 
@@ -1125,6 +1174,19 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 | 운영 계정으로 삭제 | root 권한으로 엉뚱한 파일 삭제 |
 | `rm --` | 이상한 파일 이름이 옵션으로 해석됨 |
 | `unset` | 이미 지운 경로로 다시 실행 |
+
+*`/tmp`의 sticky bit와 삭제 권한*
+
+파일 삭제는 파일 내용이 아니라 **디렉터리의 목록을 바꾸는 작업**입니다. 그래서 원래는 파일 자신의 권한이 아니라 디렉터리의 쓰기·진입 권한(`w`, `x`)으로 결정됩니다.
+
+| 항목 | 내용 |
+|---|---|
+| `/tmp` 권한 | `1777` (`drwxrwxrwt`). 모든 사용자가 쓰기 가능하고, 맨 앞 `1`(끝자리 `t`)이 **sticky bit** |
+| sticky bit가 없다면 | 디렉터리에 쓰기 권한이 있는 누구나 다른 사람의 파일도 지우거나 이름을 바꿀 수 있음 |
+| sticky bit가 있으면 | 삭제·이름 변경은 **파일 소유자, 디렉터리 소유자(`/tmp`는 root), root**만 가능 |
+| 이 명령에서 | `DEMO_LOG`는 agent-admin이 `mktemp`로 만든 파일이라 agent-admin이 지울 수 있음. 다른 계정 소유의 `/tmp` 파일은 `Operation not permitted`로 거부됨 |
+
+이 보호는 root에게는 적용되지 않으므로 root가 아닌 agent-admin으로 삭제합니다. 다만 sticky bit는 agent-admin **자신의** 다른 `/tmp` 파일까지 막지는 못합니다. 그래서 어떤 파일을 지울지는 경로 패턴 검사가 먼저 제한하고, sticky bit와 운영 계정 실행은 그 검사가 놓친 경우의 피해 범위를 줄이는 역할입니다.
 
 **④ 결과와 해석** · 결과 종류: **실제 동작 확인**
 
