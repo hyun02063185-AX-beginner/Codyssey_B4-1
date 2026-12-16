@@ -283,7 +283,7 @@ Mac이 초기화되면 Machine도 사라질 수 있으므로, 관리 대상 설�
 - 다른 이름의 Machine은 `--machine NAME`으로 지정합니다. 기존 Machine을 삭제하거나 초기화하는 기능은 없습니다.
 - `verify`는 임시 로그로 `monitor.sh`를 시험하고 Mac에서 SSH 배너와 UFW 허용·차단을 확인합니다. Agent가 꺼져 있으면 `monitor.sh`의 `exit 1`은 예상된 장애 감지로 처리합니다.
 - `apply`는 `secret.key`가 없으면 실습용 고정 문자열로 생성합니다. Mac의 SSH 키와 이전 Machine의 `monitor.log` 이력은 별도로 준비합니다.
-- `verify --wait-cron`은 예전 상세 로그의 `trigger=cron` 줄만 세므로 현재 공식 형식의 예약 실행을 집계하지 못합니다. 수동 점검과 로그 순환이 없는 구간에서 crontab 설정, `monitor.log`의 줄 수 증가, 최근 기록 시각을 함께 확인합니다. [cron 시연 명령](docs/peer-review.md#6-cron과-로그-관리)
+- `verify --wait-cron`은 예전 상세 로그의 `trigger=cron` 줄만 세므로 현재 공식 형식의 예약 실행을 집계하지 못합니다. 수동 점검과 로그 순환이 없는 구간에서 crontab 설정, `monitor.log`의 줄 수 증가, 최근 기록 시각을 함께 확인합니다. [Cron 시연 명령](docs/peer-review.md#step-10-cron)
 
 상세 절차와 재구축 검증 결과는 [복구 자동화 문서](docs/b4-1-recovery.md)에 있습니다.
 
@@ -302,11 +302,13 @@ Codyssey_B4-1/
 ├── scripts/
 │   ├── prepare-demo.sh             # (Mac) 환경 준비 및 제공 Agent 설치·검증
 │   ├── bootstrap-orbstack.sh        # (Mac) 생성·점검·적용·검증 진입점
+│   ├── demo-agent.sh                # (Mac) 시연용 Agent 기동·상태 확인·종료
 │   ├── machine-setup.sh             # (Machine 안, root) 단계별 check / apply
 │   └── monitor-cron.sh              # agent-admin crontab 항목 관리
 └── docs/
     ├── b4-1-final-evidence.md       # 요구사항 수행 내역서
     ├── peer-review.md               # 동료평가 안내서
+    ├── peer-review-details.md       # 상세 실습·검증 안내서
     ├── evidence/                    # 화면 증빙 20장, 회귀 출력 원본
     ├── learning/                    # 0~7강 학습자료
     └── b4-1-*.md 외                  # 기술별 상세 기록
@@ -326,7 +328,8 @@ Codyssey_B4-1/
 
 ## 8. 학습 및 동료평가 자료
 
-- [동료평가 안내서](docs/peer-review.md) — 시연 순서, 확인 명령, 평가 항목별 근거
+- [동료평가 시연 안내서](docs/peer-review.md) — STEP 0~11 핵심 명령과 미션 스토리
+- [상세 실습 및 검증 안내서](docs/peer-review-details.md) — 전체 명령과 필수 13개 항목별 근거
 - [요구사항 수행 내역서](docs/b4-1-final-evidence.md) — 필수 13개 항목의 요구·적용값·명령·결과·증빙 위치
 - [화면 증빙 S1~S10](docs/evidence/screenshots/README.md) — PNG 20장, 화면별 증명 범위
 - 기술별 상세 기록 — [OrbStack·SSH·UFW](docs/orbstack-environment.md) · [권한·ACL](docs/b4-1-permission-plan.md) · [Agent 실행](docs/b4-1-agent-runtime.md) · [monitor.sh](docs/b4-1-monitor.md) · [cron](docs/b4-1-cron.md) · [로그 순환](docs/b4-1-log-rotation.md) · [복구 자동화](docs/b4-1-recovery.md)
