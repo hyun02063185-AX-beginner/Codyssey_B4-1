@@ -46,7 +46,7 @@ ls   -l   /opt/agent-app
 
 | 위치 | 실행되는 것 |
 |---|---|
-| Mac | `orb`, `nc`, `sleep`, `grep`(파이프 뒤쪽), `./scripts/demo-agent.sh`, 변수 대입과 `$변수` 치환 |
+| Mac | `orb`, `nc`, `grep`(파이프 뒤쪽), `./scripts/demo-agent.sh`·`./scripts/demo-logrotate.sh`, 변수 대입과 `$변수` 치환 |
 | Machine 안 | `B` 또는 `orb -m "$MACHINE"` 뒤에 붙은 명령 |
 
 ## STEP 0. Linux 서버 준비
@@ -565,7 +565,7 @@ AGENT_KEY_PATH=/opt/agent-app/api_keys
 |---|---|---|
 | `./scripts/demo-agent.sh` | 명령어 | 저장소의 시연 스크립트. `./`는 "현재 디렉터리 기준 경로" |
 | `--machine "$MACHINE"` | 옵션 + 값 | 대상 Machine. 생략하면 `b4-lab` |
-| `start` / `status` / `stop` | 인자(동작) | 기동 / 상태 조회 / 종료(STEP 8) |
+| `start` / `status` / `stop` | 인자(동작) | 기동 / 상태 조회 / 종료([전체 정리](#전체-정리)) |
 
 스크립트는 Mac에서 시작해 `orb -m … sudo bash -s` 로 Machine 안의 root 셸에 실제 작업 내용을 보냅니다(`-s`: 스크립트를 표준 입력에서 읽음).
 
@@ -584,7 +584,7 @@ runuser -u agent-admin -- env -i --default-signal=INT PATH=/usr/bin:/bin HOME=/h
 | `runuser -u agent-admin --` | 운영 계정 권한으로 실행([STEP 4](#step-4-디렉터리-접근-권한)) |
 | `env -i` | 환경변수를 **모두 비운 뒤** 뒤에 적은 `PATH`, `HOME`만 설정. root 셸의 값이 섞이지 않습니다 |
 | `--default-signal=INT` | 중단 신호(SIGINT)를 기본 동작으로 되돌림. 나중에 `stop`의 종료 요청이 무시되지 않게 합니다 |
-| `setsid` | 새 **세션**과 그 안의 새 **프로세스 그룹**을 만들어 실행. 시작한 프로세스가 세션 리더이자 그룹 리더가 됩니다([STEP 8](#step-8-장애와-경고-판정)) |
+| `setsid` | 새 **세션**과 그 안의 새 **프로세스 그룹**을 만들어 실행. 시작한 프로세스가 세션 리더이자 그룹 리더가 됩니다([전체 정리](#전체-정리)) |
 | `--fork` | 새 프로세스를 만들어 세션을 시작 |
 | `--wait` | Agent가 끝날 때까지 기다림. 그래서 터미널 1은 Agent 출력 화면으로 유지됩니다 |
 | `bash -c '…'` 내부 | `cd $HOME` → `set -a; . /etc/default/agent-app; set +a`([STEP 5](#step-5-환경변수)) → 시연 식별자 UUID 생성 → `DEMO_RUN=PID:UUID` 출력 → `exec`로 Agent 실행 |
@@ -671,7 +671,7 @@ B stat -c '%U:%G %a %n' /opt/agent-app/bin/monitor.sh
 monitor_demo() {
   local rc=0
   B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_LOG:?}" \
-    /opt/agent-app/bin/monitor.sh || rc=$?
+    "$@" /opt/agent-app/bin/monitor.sh || rc=$?
   printf 'MONITOR_EXIT=%s\n' "$rc"
 }
 DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && monitor_demo
@@ -689,7 +689,7 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 | `%G` | 그룹 이름 |
 | `%a` | 권한(숫자) |
 | `%n` | 파일 이름 |
-| `%i` | inode 번호([STEP 10](#step-10-cron)에서 사용) |
+| `%i` | inode 번호([상세 실습 안내서 6단계](peer-review-details.md#6-cron과-로그-관리)에서 사용) |
 
 *마지막 줄의 처리 순서*
 
@@ -708,6 +708,7 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 | `env -i PATH=/usr/bin:/bin` | 환경변수를 비우고 최소 `PATH`만 설정. cron처럼 환경변수가 거의 없는 조건에서도 `monitor.sh`가 스스로 설정 파일을 읽는지 확인 |
 | `MONITOR_LOG_FILE="${DEMO_LOG:?}"` | 기록 파일을 운영 로그 대신 임시 로그로 지정. `:?`는 `DEMO_LOG`가 비어 있으면 **오류를 내고 실행을 멈추는** 안전장치입니다 |
 | `\` | 줄이 다음 줄로 이어짐 |
+| `"$@"` | 함수 뒤에 적은 인자를 그대로 전달. 인자가 없으면 아무것도 추가되지 않음. [STEP 8](#step-8-장애와-경고-판정)에서 환경변수를 더할 때 사용 |
 | `\|\| rc=$?` | 앞 명령이 실패(0이 아닌 종료 코드)했을 때만 그 종료 코드를 `rc`에 저장 |
 | `printf 'MONITOR_EXIT=%s\n' "$rc"` | `%s` 자리에 `rc` 값을 넣어 출력. `\n`은 줄바꿈 |
 
@@ -722,9 +723,9 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 | `MONITOR_EXIT=` 뒤의 숫자 | `monitor.sh`의 종료 코드(`rc`). 판정 결과 0·1·2 | 화면 출력 |
 | `monitor_demo` 함수의 종료 코드 | 함수의 마지막 명령 `printf`의 종료 코드. 출력에 성공하면 **판정과 관계없이 0** | 함수 실행 직후 `$?` |
 
-`|| rc=$?`가 `monitor.sh`의 실패 코드를 변수로 옮겨 담기 때문에 함수는 장애를 확인해도 실패로 끝나지 않습니다. 따라서 판정 결과는 `$?`가 아니라 출력된 `MONITOR_EXIT` 값으로 읽습니다. STEP 8의 `stop … && monitor_demo`에서 `&&`가 확인하는 것도 `stop`의 성공 여부이지 점검 결과가 아닙니다.
+`|| rc=$?`가 `monitor.sh`의 실패 코드를 변수로 옮겨 담기 때문에 함수는 장애를 확인해도 실패로 끝나지 않습니다. 따라서 판정 결과는 `$?`가 아니라 출력된 `MONITOR_EXIT` 값으로 읽습니다. [전체 정리](#전체-정리)의 `stop … && monitor_demo`에서 `&&`가 확인하는 것도 `stop`의 성공 여부이지 점검 결과가 아닙니다.
 
-*임시 로그의 역할* · 시연 결과가 cron이 매분 쓰는 운영 로그(`monitor.log`)에 섞이지 않도록 별도 파일에 기록합니다. STEP 9에서 이 파일만 읽어 시연 기록을 보여 주고, [전체 정리](#전체-정리)에서 삭제합니다.
+*임시 로그의 역할* · 시연 결과가 cron이 매분 쓰는 운영 로그(`monitor.log`)에 섞이지 않도록 별도 파일에 기록합니다. STEP 8과 [전체 정리](#전체-정리)의 수동 점검도 이 파일에 기록하며, 시연이 끝나면 삭제합니다.
 
 **④ 결과와 해석**
 
@@ -755,9 +756,17 @@ MONITOR_EXIT=0
 | `[OK] PROCESS` | Agent 프로세스를 찾음 |
 | `[OK] PORT … owner pid … matches` | 15034 소켓 소유 PID가 Agent PID 목록에 있음 |
 | `[OK] FIREWALL` | UFW가 켜져 있음 |
-| CPU·MEM·DISK | 사용률이 임계값 이하 |
+| CPU·MEM·DISK | **Ubuntu Linux 환경 전체**의 사용률이 임계값 이하 |
 | `SUMMARY result=HEALTHY exit=0` | 최종 판정 정상 |
 | `MONITOR_EXIT=0` | 변수 `rc`에 저장된 **`monitor.sh`의** 종료 코드가 0 |
+
+*CPU·MEM·DISK의 측정 범위* · Mac 호스트 전체나 Agent 개별 프로세스의 사용률이 아니라 Linux 시스템 전체의 사용률입니다. OrbStack이 Ubuntu 환경에 노출하는 시스템 자원 정보를 기준으로 합니다.
+
+| 항목 | 읽는 곳 | 범위 |
+|---|---|---|
+| CPU | `/proc/stat`의 `cpu` 줄(1초 간격 두 번) | 모든 CPU 코어의 합계 |
+| MEM | `/proc/meminfo`의 `MemTotal`·`MemAvailable` | 시스템 전체 메모리 |
+| DISK | `df -Pk /` | `/` 파일 시스템 전체 |
 
 > **구성 참고** · `install -o agent-dev -g agent-core -m 0750 bin/monitor.sh /opt/agent-app/bin/monitor.sh` — 위 권한으로 스크립트를 배치합니다.
 
@@ -765,6 +774,7 @@ MONITOR_EXIT=0
 
 - `750` 권한과 그룹 소속 덕분에 운영 계정은 실행만 가능하고 스크립트를 고칠 수 없습니다.
 - `env -i`로 cron과 비슷한 빈 환경을 만들고, `${DEMO_LOG:?}`로 운영 로그에 시연 기록이 섞이는 것을 막습니다.
+- PROCESS·PORT는 Agent를, CPU·MEM·DISK는 서버 전체를 점검합니다. 자원 값만으로 Agent가 많이 쓴다고 말할 수는 없습니다.
 - 화면의 `SUMMARY … exit=`와 `MONITOR_EXIT`가 같은 값임을 보여 줍니다. 이 값은 `monitor.sh`의 종료 코드이며, `monitor_demo` 함수 자체는 출력에 성공하면 0으로 끝납니다.
 
 [↑ 실습 STEP 7](peer-review.md#step-7-모니터링-스크립트)
@@ -773,13 +783,13 @@ MONITOR_EXIT=0
 
 > [실습 STEP 8로 돌아가기](peer-review.md#step-8-장애와-경고-판정) · [미션 스토리 9/13][scene9]
 
-**① 목적** · 운영 계정의 sudo 권한이 방화벽 조회 한 가지로 제한되어 있는지 확인하고, 시연용 Agent를 종료해 장애 판정을 확인합니다.
+**① 목적** · 운영 계정의 sudo 권한이 방화벽 조회 한 가지로 제한되어 있는지 확인하고, Agent를 실행한 채 경고(WARNING)가 최종 판정에 주는 영향을 확인합니다.
 
 **② 실행 명령**
 
 ```bash
 orb -m "$MACHINE" sudo -l -U agent-admin
-./scripts/demo-agent.sh --machine "$MACHINE" stop "${DEMO_RUN:?}" && monitor_demo
+monitor_demo MONITOR_MEM_WARN=1
 ```
 
 **③ 구성 요소**
@@ -792,38 +802,14 @@ orb -m "$MACHINE" sudo -l -U agent-admin
 | `-l` | 옵션 | sudo로 실행할 수 있는 명령 목록 출력(list) |
 | `-U agent-admin` | 옵션 + 값 | 자신이 아닌 **다른 계정**의 목록을 조회 |
 
-*2줄의 처리 순서*
+*2줄 — `monitor_demo MONITOR_MEM_WARN=1`*
 
-1. `"${DEMO_RUN:?}"` — 터미널 2에 붙여 넣은 `PID:UUID` 값. 비어 있으면 실행하지 않습니다(STEP 7의 `:?`와 같은 안전장치).
-2. `demo-agent.sh … stop` — 아래 확인을 모두 통과한 경우에만 종료 신호를 보냅니다.
-   - 값의 형식이 `숫자:UUID`인가
-   - 그 PID의 실행 파일이 제공 Agent인가(`/proc/PID/exe`)
-   - 그 프로세스의 환경변수에 시연 식별자(`B4_DEMO_ID`)가 있는가
-   - 그 PID의 프로세스 그룹 번호(PGID)와 세션 번호(SID)가 모두 자기 PID와 같은가(`setsid`로 시작한 리더인가)
-3. 통과하면 `kill -INT -- -PID`로 **그 프로세스 그룹**(부모·자식 Agent)에 중단 신호를 보내고, 약 0.2초 간격으로 최대 약 6초 동안 그룹에 남은 프로세스가 없는지 확인합니다.
-4. `&&` — 종료가 확인된 경우에만 `monitor_demo`로 같은 점검을 다시 실행합니다.
+| 요소 | 의미 |
+|---|---|
+| `monitor_demo` | [STEP 7](#step-7-모니터링-스크립트)에서 선언한 함수. 기록도 같은 시연용 로그에 남김 |
+| `MONITOR_MEM_WARN=1` | 함수에 넘기는 **인자**. 함수 안의 `"$@"` 자리에 들어가 `env`가 환경변수로 설정. 메모리 경고 임계값을 10% 대신 1%로 지정 |
 
-*종료 신호*
-
-| 신호 | 의미 | 사용 |
-|---|---|---|
-| `SIGINT` (`-INT`) | 중단 요청. 키보드 Ctrl+C와 같은 신호 | `stop`이 보내는 신호 |
-| `SIGTERM` (`-TERM`) | 정상 종료 요청. `kill`의 기본 신호 | 이번 시연에서는 사용하지 않음 |
-| `SIGKILL` (`-KILL`) | 강제 종료. 프로그램이 거부할 수 없음 | 사용하지 않음 |
-| `-0` | 신호를 보내지 않고 프로세스 존재 여부만 확인 | 종료 확인 반복에 사용 |
-
-`kill`의 대상 앞에 `-`를 붙인 `-PID`는 "그 번호의 **프로세스 그룹** 전체"를 뜻합니다. 그 앞의 `--`는 `-PID`를 옵션으로 오해하지 않게 합니다. `kill -0 -- -PID`도 같은 방식으로 그룹 안에 살아 있는 프로세스가 있는지만 확인합니다.
-
-*세션과 프로세스 그룹*
-
-| 구분 | 프로세스 그룹 | 세션 |
-|---|---|---|
-| 뜻 | 신호를 함께 받는 프로세스 묶음 | 프로세스 그룹 여러 개를 담는 더 큰 묶음(보통 터미널 하나에 대응) |
-| 번호 | PGID = 그룹 리더의 PID | SID = 세션 리더의 PID |
-| 이 시연에서 | `setsid`가 세션과 함께 만든 새 그룹. Agent가 그룹 리더라 PGID = Agent PID | `setsid`가 새로 만든 세션. Agent가 세션 리더라 SID = Agent PID |
-| `kill`과의 관계 | `kill -- -PGID`의 대상 | `kill`로 세션 전체를 직접 지정하는 방법은 없음 |
-
-Agent가 만든 자식 프로세스는 스스로 그룹을 바꾸지 않는 한 부모의 프로세스 그룹에 남으므로, 그룹에 보낸 신호를 함께 받습니다. `stop`이 SID까지 확인하는 이유는 이 그룹이 `setsid`로 새로 만든 시연용 묶음인지 검증하기 위해서입니다. 신호의 대상은 세션이 아니라 프로세스 그룹입니다.
+이 값은 이번 명령으로 시작한 `monitor.sh`에만 전달되므로 설정 파일과 cron 점검은 바뀌지 않습니다. `MONITOR_MEM_WARN=1 monitor_demo`처럼 앞에 적으면 함수 안의 `env -i`가 환경변수를 비워 적용되지 않습니다. 임계값은 0~100 사이의 소수도 쓸 수 있어, 사용률이 1% 이하이면 `0.1`처럼 더 낮춥니다.
 
 **④ 결과와 해석**
 
@@ -845,12 +831,15 @@ User agent-admin may run the following commands on b4-lab:
 2줄 · 결과 종류: **실제 동작 확인** (주요 줄만 표시)
 
 ```text
-[ OK ] 시연용 Agent 종료: (PID)
-(시각) [FAIL] PROCESS no process matches pattern '^/opt/agent-app/bin/agent-app-linux-x86'
-(시각) [FAIL] PORT tcp/15034 not LISTEN
-(시각) [INFO] SUMMARY result=UNHEALTHY exit=1 fail=2 …
-MONITOR_EXIT=1
+(시각) [OK] PROCESS agent process matched pattern …
+(시각) [OK] PORT tcp/15034 LISTEN on 0.0.0.0 …
+(시각) [WARNING] MEM usage=…% (raw …) (…) > threshold 1%
+(시각) [INFO] LOG record appended to /tmp/b4-peer-monitor.(6글자): PID:(PID) CPU:…% MEM:…% DISK_USED:…%
+(시각) [INFO] SUMMARY result=HEALTHY exit=0 fail=0 pending=0 warning=1 unknown=0 error=0 …
+MONITOR_EXIT=0
 ```
+
+`warning=1`이지만 `fail=0`·`pending=0`·`error=0`이므로 `HEALTHY`, 종료 코드 0입니다. Agent가 순간적으로 CPU를 많이 쓰면 CPU 경고가 함께 나와 `warning=2`가 될 수 있으며, 이때도 종료 코드는 0입니다.
 
 *판정 수준*
 
@@ -875,13 +864,15 @@ MONITOR_EXIT=1
 
 판정 순서는 `monitor.sh`의 `verdict` 함수와 같습니다. ① FAIL+PENDING이 있으면 1 → ② 없고 ERROR가 있으면 2 → ③ 둘 다 없으면 0. 단, 필요한 명령이 없거나 설정 파일·설정값이 잘못되면 스크립트는 Agent 점검 **전에** 끝나므로, Agent 상태와 관계없이 2가 됩니다(이 경우 로그 기록도 남지 않음).
 
-UFW 비활성과 임계값 경고는 시연 중 방화벽을 끄거나 부하를 만들지 않기 위해 기존 검증 결과로 설명합니다.
+*경고가 남는 곳* · `[WARNING]` 줄은 표준 출력, 즉 터미널에만 나옵니다. 로그 파일에는 공식 형식의 측정값 한 줄만 기록됩니다. cron은 표준 출력을 `/dev/null`로 버리므로 자동 점검 중의 경고 판정은 저장되지 않습니다([README §7](../README.md#7-구현-범위와-한계)).
+
+UFW 비활성 경고는 시연 중 방화벽을 끄지 않기 위해 기존 검증 결과로 설명합니다. `FAIL`은 [전체 정리](#전체-정리)에서 Agent를 종료해 확인합니다.
 
 **⑤ 설명 포인트**
 
 - 운영 계정의 sudo는 `ufw status` 한 명령으로 제한해, 점검에 필요한 권한만 줍니다(최소 권한).
-- `stop`은 여러 조건을 확인한 뒤 시연용으로 띄운 Agent의 프로세스 그룹에만 신호를 보내므로 다른 프로세스를 잘못 끄지 않습니다.
 - 경고(WARNING)는 종료 코드를 바꾸지 않습니다. 장애(FAIL)뿐 아니라 정상임을 확인할 수 없는 경우(PENDING)도 종료 코드 1입니다.
+- 임계값 변경은 이번 실행에만 적용되므로 시연 후 되돌릴 설정이 없습니다.
 
 [↑ 실습 STEP 8](peer-review.md#step-8-장애와-경고-판정)
 
@@ -889,23 +880,37 @@ UFW 비활성과 임계값 경고는 시연 중 방화벽을 끄거나 부하를
 
 > [실습 STEP 9로 돌아가기](peer-review.md#step-9-로그-기록) · [미션 스토리 10/13][scene10]
 
-**① 목적** · 시연 중 기록된 임시 로그 내용과, cron이 쓰는 운영 로그의 소유권·권한을 확인합니다.
+**① 목적** · cron이 매분 쌓은 실제 운영 로그의 내용, 누적된 양, 크기와 권한을 확인합니다. 모두 읽기만 하는 명령이라 로그를 바꾸지 않습니다.
 
 **② 실행 명령**
 
 ```bash
-B cat "${DEMO_LOG:?}"
-B stat -c '%U:%G %a %n' "$MONITOR_LOG"
+orb -m "$MACHINE" sudo less "$MONITOR_LOG"
+B tail -n 10 "$MONITOR_LOG"
+B wc -l "$MONITOR_LOG"
+B ls -lh "$MONITOR_LOG"
 ```
 
 **③ 구성 요소**
 
 | 요소 | 구분 | 의미 |
 |---|---|---|
-| `cat` | 명령어 | 파일 내용을 그대로 화면에 출력(concatenate) |
-| `"${DEMO_LOG:?}"` | 인자 | STEP 7의 임시 로그 경로. 비어 있으면 실행 중단 |
-| `stat -c …` | 명령어 + 옵션 | [STEP 7](#step-7-모니터링-스크립트)과 같은 형식 |
+| `less` | 명령어 | 파일을 한 화면씩 보여 주는 열람 프로그램. 내용을 수정하지 않음 |
+| `tail -n 10` | 명령어 + 옵션 | 파일의 마지막 10줄 출력 |
+| `wc -l` | 명령어 + 옵션 | 줄 수(line count) 세기. 점검 한 번이 한 줄이므로 누적 기록 수와 같음 |
+| `ls -lh` | 명령어 + 옵션 | `-l`은 권한·소유자·크기·수정 시각을 함께 표시, `-h`는 크기를 `K`·`M` 단위로 표시 |
 | `"$MONITOR_LOG"` | 인자 | STEP 0에서 저장한 운영 로그 경로 |
+
+*`less` 조작 키*
+
+| 키 | 동작 |
+|---|---|
+| `Space` / `b` | 다음 화면 / 이전 화면 |
+| `G` / `g` | 마지막 줄 / 첫 줄 |
+| `/글자` + Enter | 검색(`n`은 다음 결과) |
+| **`q`** | **종료** |
+
+*`less`에 `B`를 쓰지 않는 이유* · `B`는 `</dev/null`로 키보드 대신 빈 입력을 연결합니다([STEP 0](#step-0-linux-서버-준비)). 조회만 하고 끝나는 명령에는 문제가 없지만, `less`는 키 입력을 받아야 하므로 `q`가 전달되지 않아 멈추거나 로그 전체가 한꺼번에 출력될 수 있습니다. 그래서 입력을 막지 않는 `orb -m "$MACHINE" sudo`로 직접 실행합니다.
 
 *`DEMO_LOG`와 `MONITOR_LOG`의 차이*
 
@@ -918,11 +923,12 @@ B stat -c '%U:%G %a %n' "$MONITOR_LOG"
 
 **④ 결과와 해석**
 
-1줄 · 결과 종류: **실제 동작 확인** (값은 예시)
+`less`·`tail` · 결과 종류: **실제 동작 확인** (값은 예시)
 
 ```text
-[2026-11-18 18:20:01] PID:180047 CPU:0.2% MEM:3.1% DISK_USED:0.2%
-[2026-11-18 18:20:30] PID:N/A CPU:0.1% MEM:2.9% DISK_USED:0.2%
+[2026-11-18 18:18:02] PID:N/A CPU:0.1% MEM:2.9% DISK_USED:0.2%
+[2026-11-18 18:19:02] PID:180047 CPU:0.2% MEM:3.1% DISK_USED:0.2%
+[2026-11-18 18:20:02] PID:180047 CPU:0.2% MEM:3.1% DISK_USED:0.2%
 ```
 
 | 필드 | 의미 |
@@ -930,34 +936,41 @@ B stat -c '%U:%G %a %n' "$MONITOR_LOG"
 | `[날짜 시각]` | 점검 시각 |
 | `PID:180047` | 이번 점검에서 확인된 Agent PID. Agent PID 중 15034 소켓을 가진 PID를 우선 기록하고, 그런 PID를 확인할 수 없으면 찾은 Agent PID 중 첫 번째를 기록 |
 | `PID:N/A` | 이번 점검에서 **Agent 프로세스를 확인하지 못해** 기록할 PID가 없음(N/A = Not Available). 값을 지어내지 않음 |
-| `CPU` / `MEM` / `DISK_USED` | 점검 시점의 사용률 |
+| `CPU` / `MEM` / `DISK_USED` | 점검 시점의 서버 전체 사용률 |
+
+위 예시에서는 첫 줄과 둘째 줄 사이에 Agent가 실행되어 PID가 나타나고 메모리 사용률이 달라졌습니다. 자원 값은 시스템 전체 기준이므로 변화가 모두 Agent 때문이라고 단정하지는 않습니다. `less`로 앞부분을 보면 공식 형식을 도입하기 전의 상세 형식 줄이 있을 수 있습니다([README §7](../README.md#7-구현-범위와-한계)).
 
 *`PID:N/A`의 정확한 의미* · `monitor.sh`는 프로세스 점검이 `OK`일 때만 PID를 기록합니다. 그래서 `N/A`는 다음 중 하나입니다.
 
 | 경우 | 화면의 프로세스 점검 |
 |---|---|
-| 패턴과 일치하는 Agent 프로세스가 없음(이번 시연) | `[FAIL] PROCESS` |
+| 패턴과 일치하는 Agent 프로세스가 없음(Agent를 실행하지 않은 평소 상태) | `[FAIL] PROCESS` |
 | 프로세스 식별 패턴(`AGENT_PROCESS_PATTERN`)이 설정되지 않음 | `[PENDING] PROCESS` |
 | `pgrep` 실행 자체가 실패 | `[ERROR] PROCESS` |
 
 반대로 Agent 프로세스는 있지만 15034를 LISTEN하지 않으면 PID는 기록되고 판정만 UNHEALTHY가 됩니다. 즉 `PID:N/A`는 "포트 장애"가 아니라 "Agent 프로세스를 확인하지 못함"을 뜻하며, 어느 경우인지는 같은 실행의 화면 출력으로 구분합니다.
 
-첫 줄은 STEP 7(정상), 둘째 줄은 STEP 8(Agent 종료 후)의 기록입니다. 점검 한 번에 한 줄만 추가되며, 화면의 상세 출력은 로그에 남지 않습니다.
-
-2줄 · 결과 종류: **설정 조회**
+`wc -l`·`ls -lh` · 결과 종류: **실제 동작 확인** (값은 예시)
 
 ```text
-agent-admin:agent-core 660 /var/log/agent-app/monitor.log
+2760 /var/log/agent-app/monitor.log
+-rw-rw---- 1 agent-admin agent-core 180K Nov 18 18:20 /var/log/agent-app/monitor.log
 ```
 
-운영 계정(소유자)과 agent-core 그룹이 읽고 쓸 수 있고(`6` = 읽기 4 + 쓰기 2), 그 밖의 사용자는 접근할 수 없습니다.
+| 부분 | 의미 |
+|---|---|
+| `2760` | 누적된 줄 수 |
+| `-rw-rw----` | 운영 계정(소유자)과 agent-core 그룹은 읽기·쓰기, 그 밖의 사용자는 접근 불가. 숫자로는 `660`. 끝에 `+`가 붙으면 ACL이 함께 적용된 파일 |
+| `180K` | 파일 크기. 순환 기준인 9 MiB에 얼마나 가까운지 확인([STEP 11](#step-11-logrotate)) |
+| `Nov 18 18:20` | 마지막 기록 시각 |
 
 > **구성 참고** · `install -o agent-admin -g agent-core -m 0660 /dev/null /var/log/agent-app/monitor.log` — 빈 입력(`/dev/null`)을 복사해 지정한 속성의 빈 파일을 만듭니다.
 
 **⑤ 설명 포인트**
 
-- `PID:N/A`는 그 점검에서 Agent 프로세스를 확인하지 못했다는 기록입니다. 이번 시연에서는 Agent를 종료했기 때문에 나타났습니다.
-- 시연 기록(임시 로그)과 운영 기록(`monitor.log`)을 분리해 운영 로그를 오염시키지 않습니다.
+- 점검 한 번에 한 줄만 추가되므로 시간에 따른 Agent 유무와 자원 사용률의 변화를 읽을 수 있습니다.
+- `PID:N/A`는 그 점검에서 Agent 프로세스를 확인하지 못했다는 기록입니다.
+- 수동 시연 기록(임시 로그)과 운영 기록(`monitor.log`)을 분리해 운영 로그를 오염시키지 않습니다.
 
 [↑ 실습 STEP 9](peer-review.md#step-9-로그-기록)
 
@@ -965,19 +978,16 @@ agent-admin:agent-core 660 /var/log/agent-app/monitor.log
 
 > [실습 STEP 10으로 돌아가기](peer-review.md#step-10-cron) · [미션 스토리 11/13][scene11]
 
-**① 목적** · cron 서비스가 켜져 있고 `monitor.sh` 예약 작업이 등록되어 있는지 확인한 뒤, 70초를 기다려 운영 로그가 실제로 늘어나는지 확인합니다.
+**① 목적** · cron 서비스가 켜져 있고 `monitor.sh` 예약 작업이 등록되어 있는지 확인하고, 이미 쌓인 운영 로그의 시각 간격으로 매분 실행을 확인합니다.
 
 **② 실행 명령**
 
 ```bash
 B systemctl is-active cron
 B crontab -u agent-admin -l
-B stat -c 'inode=%i' "$MONITOR_LOG"
-B wc -l "$MONITOR_LOG"
-sleep 70
-B stat -c 'inode=%i' "$MONITOR_LOG"
-B wc -l "$MONITOR_LOG"
-B tail -n 2 "$MONITOR_LOG"
+B tail -n 10 "$MONITOR_LOG"
+# 기록이 부족하거나 추가 시연이 필요할 때 (종료: Ctrl+C)
+orb -m "$MACHINE" sudo tail -f "$MONITOR_LOG"
 ```
 
 **③ 구성 요소**
@@ -988,12 +998,10 @@ B tail -n 2 "$MONITOR_LOG"
 | `crontab` | 명령어 | 사용자별 예약 작업 목록 관리 |
 | `-u agent-admin` | 옵션 + 값 | 대상 계정(다른 계정 지정은 root만 가능) |
 | `-l` | 옵션 | 목록 출력(list). 내용을 바꾸지 않음 |
-| `stat -c 'inode=%i'` | 명령어 + 옵션 | 파일의 inode 번호 출력 |
-| `wc -l` | 명령어 + 옵션 | 줄 수(line count) 세기 |
-| `sleep 70` | 명령어 + 인자 | **Mac에서** 70초 대기. 60초보다 길어 매분 실행이 최소 한 번 들어갑니다. 대기 중에는 출력이 없는 것이 정상입니다 |
-| `tail -n 2` | 명령어 + 옵션 | 파일의 마지막 2줄 출력 |
+| `tail -n 10` | 명령어 + 옵션 | 파일의 마지막 10줄 출력 |
+| `tail -f` | 명령어 + 옵션 | 마지막 10줄을 출력한 뒤 끝나지 않고, 추가되는 줄을 계속 출력(follow). `Ctrl+C`로 종료 |
 
-*inode를 확인하는 이유* · inode는 파일 시스템이 파일마다 붙이는 고유 번호입니다. 이름이 같아도 파일이 새로 만들어지면(예: 로그 순환) inode가 바뀝니다. 대기 전후 inode가 같아야 "같은 파일에 줄이 추가되었다"고 판단할 수 있습니다.
+`tail -f`는 키보드로 종료하는 명령이므로 [STEP 9](#step-9-로그-기록)의 `less`처럼 `B` 대신 `orb -m "$MACHINE" sudo`로 실행합니다. `Ctrl+C`는 `tail`만 끝내며 cron과 로그에는 영향을 주지 않습니다.
 
 **④ 결과와 해석**
 
@@ -1022,25 +1030,24 @@ active
 | `/opt/agent-app/bin/monitor.sh` | 실행할 스크립트(절대 경로) |
 | `>/dev/null 2>&1` | 화면 출력(표준 출력·표준 오류)을 버림. 기록은 `monitor.sh`가 로그 파일에 직접 남깁니다 |
 
-3~8줄 · 결과 종류: **실제 동작 확인** (값은 예시)
+3줄 · 결과 종류: **실제 동작 확인** (값은 예시, 마지막 3줄만 표시)
 
 ```text
-inode=(번호)
-2760 /var/log/agent-app/monitor.log
-inode=(같은 번호)
-2761 /var/log/agent-app/monitor.log
-[(시각 A)] PID:… CPU:…% MEM:…% DISK_USED:…%
-[(시각 A + 약 1분)] PID:… CPU:…% MEM:…% DISK_USED:…%
+[2026-11-18 18:18:02] PID:… CPU:…% MEM:…% DISK_USED:…%
+[2026-11-18 18:19:02] PID:… CPU:…% MEM:…% DISK_USED:…%
+[2026-11-18 18:20:02] PID:… CPU:…% MEM:…% DISK_USED:…%
 ```
 
-inode가 같고, 줄 수가 1개 이상 늘었으며, 마지막 두 기록의 시각이 약 1분 차이입니다. 사람이 실행하지 않았는데 기록이 추가되었으므로 cron이 실제로 동작한 것입니다.
+기록 시각이 약 1분 간격입니다. 시연의 수동 점검은 임시 로그에만 기록하므로, 운영 로그에 매분 쌓인 줄은 cron이 실행한 결과입니다. Mac이나 Machine이 꺼져 있던 동안에는 기록이 없어 간격이 벌어질 수 있습니다.
+
+줄 수와 inode를 70초 전후로 비교하는 엄격한 검증은 [상세 실습 안내서 6단계](peer-review-details.md#6-cron과-로그-관리)에 있습니다.
 
 > **구성 참고** · `bash scripts/monitor-cron.sh install` — Machine 안에서 agent-admin의 crontab에 위 관리 블록을 등록합니다. 기존 다른 예약 작업은 유지합니다.
 
 **⑤ 설명 포인트**
 
-- `crontab -l`은 "등록되어 있다"(설정), 줄 수 증가는 "실제로 실행됐다"(동작)를 보여 줍니다.
-- inode 비교로 다른 파일로 바뀐 것이 아님을 함께 확인합니다.
+- `crontab -l`은 "등록되어 있다"(설정), 약 1분 간격으로 쌓인 기록은 "실제로 실행됐다"(동작)를 보여 줍니다.
+- cron은 Agent와 별개의 서비스입니다. Agent가 종료되어도 점검은 계속되고 `PID:N/A`가 기록됩니다.
 
 [↑ 실습 STEP 10](peer-review.md#step-10-cron)
 
@@ -1048,13 +1055,14 @@ inode가 같고, 줄 수가 1개 이상 늘었으며, 마지막 두 기록의 �
 
 > [실습 STEP 11로 돌아가기](peer-review.md#step-11-logrotate) · [미션 스토리 12/13][scene12]
 
-**① 목적** · 로그 순환 정책이 `monitor.log`에 적용되는지와, 정책을 실행하는 일정(타이머)을 확인합니다.
+**① 목적** · 로그 순환 정책이 `monitor.log`에 적용되는지와 정책을 실행하는 일정(타이머)을 확인하고, 테스트 로그로 실제 순환 과정을 확인합니다.
 
 **② 실행 명령**
 
 ```bash
 B logrotate -d /etc/logrotate.d/agent-app 2>&1 | grep -E 'rotating pattern|considering log|needs? rotating'
 B systemctl list-timers logrotate.timer --no-pager
+./scripts/demo-logrotate.sh --machine "$MACHINE"
 ```
 
 **③ 구성 요소**
@@ -1094,6 +1102,30 @@ B systemctl list-timers logrotate.timer --no-pager
 | `su agent-admin agent-core` | 순환 작업을 root 대신 이 계정·그룹으로 수행 |
 | `missingok` / `notifempty` / `nocompress` | 파일이 없어도 오류 아님 / 빈 파일은 순환 안 함 / 압축 안 함 |
 
+*3줄 — `demo-logrotate.sh`의 처리 순서*
+
+1. Machine 안에서 `agent-admin` 계정으로 실행합니다. 운영 정책의 `su agent-admin agent-core`와 같은 계정입니다.
+2. `mktemp -d`로 임시 디렉터리 `/tmp/b4-logrotate-demo.(6글자)`를 만들고, 그 안에 테스트 로그·전용 설정·상태 파일을 둡니다.
+3. 1KiB를 넘는 테스트 로그를 쓰고 아래 명령으로 실제 순환을 실행합니다. 이를 10회 반복하며 1회차와 10회차의 전후 목록을 출력합니다.
+4. 결과가 예상과 다르면 `[FAIL]`로 끝납니다. 성공·실패와 관계없이 임시 디렉터리를 삭제합니다.
+
+```text
+logrotate -s (임시 디렉터리)/logrotate.state (임시 디렉터리)/logrotate.conf
+```
+
+| 요소 | 의미 |
+|---|---|
+| `-s 파일` | 마지막 순환 시각을 적는 **상태 파일**을 따로 지정. 생략하면 운영용 `/var/lib/logrotate/status`를 사용 |
+| `-d` 없음 | 시험 모드가 아니므로 파일 이름을 실제로 바꾸고 삭제 |
+| 설정 파일 인자 | 이 파일에 적힌 테스트 로그만 처리. `/etc/logrotate.d/`의 운영 설정은 읽지 않음 |
+
+| 설정 | 운영 | 시연 |
+|---|---|---|
+| 대상 | `/var/log/agent-app/monitor.log` | 임시 디렉터리의 `monitor.log` |
+| 순환 기준 | `size 9M` | `size 1k`(1,024 bytes) |
+| 보관 개수 | `rotate 9` | `rotate 9` |
+| 실행 | `logrotate.timer`가 하루 한 번 | 스크립트가 즉시 10회 |
+
 **④ 결과와 해석**
 
 1줄 · 결과 종류: **설정 조회**(시험 실행 판단 결과, 형식 예시)
@@ -1125,10 +1157,35 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 | `LAST` / `PASSED` | 직전 검사 시각 / 지난 시간 |
 | `ACTIVATES` | 타이머가 실행할 서비스 |
 
+3줄 · 결과 종류: **실제 동작 확인** (10회차 부분, 가운데 줄 생략)
+
+```text
+== 2~9회차 순환을 반복한 뒤, 10회차 순환 전 ==
+  monitor.log      1320 bytes  ROUND-10
+  monitor.log.1    1320 bytes  ROUND-09
+  …
+  monitor.log.9    1320 bytes  ROUND-01
+== 10회차 순환 후: 가장 오래된 ROUND-01 삭제 ==
+  monitor.log         0 bytes  (빈 파일)
+  monitor.log.1    1320 bytes  ROUND-10
+  …
+  monitor.log.9    1320 bytes  ROUND-02
+
+[ OK ] 활성 로그 1개 + 보관 로그 9개 = 10개 유지, ROUND-01 삭제 확인
+[ OK ] 임시 파일 정리 완료: /tmp/b4-logrotate-demo.(6글자)
+```
+
+| 부분 | 해석 |
+|---|---|
+| `ROUND-NN` | 파일 첫 줄에 적힌 회차. 파일 이름이 바뀌어도 어느 로그인지 추적할 수 있음 |
+| `.1` → `.2` → … → `.9` | 순환할 때마다 번호가 한 칸씩 밀림. 번호가 클수록 오래된 로그 |
+| `ROUND-01` 사라짐 | `.9`보다 뒤로 밀린 로그는 `rotate 9`에 따라 삭제 |
+| `monitor.log` 0 bytes | `create`가 만든 새 활성 로그. 다음 기록부터 여기에 쌓임 |
+
 *로그 순환 정책과 검증 결과의 구분*
 
-- 이 STEP의 결과는 **정책과 일정이 올바르게 설정되어 있음**을 보여 줍니다.
-- 운영 로그는 아직 9 MiB에 도달하지 않아 실제 순환은 일어나지 않았고, 시연에서도 강제 순환은 하지 않습니다. 크기 도달 시 순환과 최대 10개 보관은 별도 테스트 Machine에서 검증했습니다([README §4.4](../README.md#44-로그-순환-정책)).
+- 1~2줄은 **운영 정책과 일정이 올바르게 설정되어 있음**을, 3줄은 **logrotate가 실제로 파일을 순환하고 삭제하는 과정**을 보여 줍니다. 3줄의 대상은 테스트 로그입니다.
+- 운영 로그는 아직 9 MiB에 도달하지 않아 실제 순환은 일어나지 않았고, 시연에서도 강제 순환은 하지 않습니다. 운영 크기 기준의 순환과 최대 10개 보관은 별도 테스트 Machine에서 검증했습니다([README §4.4](../README.md#44-로그-순환-정책)).
 - 크기는 하루 한 번 검사할 때만 확인하므로, 검사 사이에 9 MiB를 조금 넘을 수 있습니다(엄격한 최대 크기 제한이 아님).
 
 > **구성 참고** · `systemctl enable --now logrotate.timer` — 타이머를 부팅 시 자동 시작으로 등록하고 지금 켭니다([STEP 1](#step-1-ssh-원격-접속)의 `enable --now`와 같음).
@@ -1138,6 +1195,7 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 - `-d`는 파일을 바꾸지 않는 시험 모드라서 운영 로그를 건드리지 않고 정책을 확인할 수 있습니다.
 - `2>&1`이 없으면 `-d`의 출력이 `grep`을 거치지 않고 화면에 그대로 나옵니다.
 - `size 9M` + `rotate 9` = 9 MiB마다 순환, 활성 로그 포함 최대 10개 보관입니다.
+- 시연 스크립트는 대상 로그·설정·상태 파일을 모두 따로 두어 운영 환경을 바꾸지 않고 실제 순환을 보여 줍니다.
 
 [↑ 실습 STEP 11](peer-review.md#step-11-logrotate)
 
@@ -1145,21 +1203,54 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 
 > [실습 전체 정리로 돌아가기](peer-review.md#전체-정리) · [미션 스토리 13/13][scene13]
 
-**① 목적** · Agent의 종료 상태를 확인하고, STEP 7에서 만든 시연용 임시 로그를 안전하게 삭제합니다.
+**① 목적** · 시연용 Agent를 종료해 장애 판정을 확인하고, STEP 7에서 만든 시연용 임시 로그를 안전하게 삭제합니다.
 
 **② 실행 명령**
 
 ```bash
-# Agent 상태 확인
-./scripts/demo-agent.sh --machine "$MACHINE" status
-# 이번 시연에서 직접 시작한 Agent가 아직 실행 중일 때만
-./scripts/demo-agent.sh --machine "$MACHINE" stop "${DEMO_RUN:?}"
+# 이번 시연에서 직접 시작한 Agent 종료 후 같은 점검 실행
+./scripts/demo-agent.sh --machine "$MACHINE" stop "${DEMO_RUN:?}" && monitor_demo
 # 시연용 로그 삭제
 [[ "${DEMO_LOG:-}" == /tmp/b4-peer-monitor.?????? ]] &&
   B runuser -u agent-admin -- rm -- "$DEMO_LOG" && unset DEMO_LOG
 ```
 
-**③ 구성 요소** · `status`는 [STEP 6](#step-6-agent-실행), `stop`은 [STEP 8](#step-8-장애와-경고-판정)과 같습니다. 아래는 로그 삭제 명령의 처리 순서입니다.
+**③ 구성 요소**
+
+*Agent 종료 명령의 처리 순서*
+
+1. `"${DEMO_RUN:?}"` — 터미널 2에 붙여 넣은 `PID:UUID` 값. 비어 있으면 실행하지 않습니다(STEP 7의 `:?`와 같은 안전장치).
+2. `demo-agent.sh … stop` — 아래 확인을 모두 통과한 경우에만 종료 신호를 보냅니다.
+   - 값의 형식이 `숫자:UUID`인가
+   - 그 PID의 실행 파일이 제공 Agent인가(`/proc/PID/exe`)
+   - 그 프로세스의 환경변수에 시연 식별자(`B4_DEMO_ID`)가 있는가
+   - 그 PID의 프로세스 그룹 번호(PGID)와 세션 번호(SID)가 모두 자기 PID와 같은가(`setsid`로 시작한 리더인가)
+3. 통과하면 `kill -INT -- -PID`로 **그 프로세스 그룹**(부모·자식 Agent)에 중단 신호를 보내고, 약 0.2초 간격으로 최대 약 6초 동안 그룹에 남은 프로세스가 없는지 확인합니다.
+4. `&&` — 종료가 확인된 경우에만 `monitor_demo`로 같은 점검을 다시 실행합니다.
+
+*종료 신호*
+
+| 신호 | 의미 | 사용 |
+|---|---|---|
+| `SIGINT` (`-INT`) | 중단 요청. 키보드 Ctrl+C와 같은 신호 | `stop`이 보내는 신호 |
+| `SIGTERM` (`-TERM`) | 정상 종료 요청. `kill`의 기본 신호 | 이번 시연에서는 사용하지 않음 |
+| `SIGKILL` (`-KILL`) | 강제 종료. 프로그램이 거부할 수 없음 | 사용하지 않음 |
+| `-0` | 신호를 보내지 않고 프로세스 존재 여부만 확인 | 종료 확인 반복에 사용 |
+
+`kill`의 대상 앞에 `-`를 붙인 `-PID`는 "그 번호의 **프로세스 그룹** 전체"를 뜻합니다. 그 앞의 `--`는 `-PID`를 옵션으로 오해하지 않게 합니다. `kill -0 -- -PID`도 같은 방식으로 그룹 안에 살아 있는 프로세스가 있는지만 확인합니다.
+
+*세션과 프로세스 그룹*
+
+| 구분 | 프로세스 그룹 | 세션 |
+|---|---|---|
+| 뜻 | 신호를 함께 받는 프로세스 묶음 | 프로세스 그룹 여러 개를 담는 더 큰 묶음(보통 터미널 하나에 대응) |
+| 번호 | PGID = 그룹 리더의 PID | SID = 세션 리더의 PID |
+| 이 시연에서 | `setsid`가 세션과 함께 만든 새 그룹. Agent가 그룹 리더라 PGID = Agent PID | `setsid`가 새로 만든 세션. Agent가 세션 리더라 SID = Agent PID |
+| `kill`과의 관계 | `kill -- -PGID`의 대상 | `kill`로 세션 전체를 직접 지정하는 방법은 없음 |
+
+Agent가 만든 자식 프로세스는 스스로 그룹을 바꾸지 않는 한 부모의 프로세스 그룹에 남으므로, 그룹에 보낸 신호를 함께 받습니다. `stop`이 SID까지 확인하는 이유는 이 그룹이 `setsid`로 새로 만든 시연용 묶음인지 검증하기 위해서입니다. 신호의 대상은 세션이 아니라 프로세스 그룹입니다.
+
+*로그 삭제 명령의 처리 순서*
 
 | 순서 | 요소 | 의미 |
 |---|---|---|
@@ -1195,12 +1286,26 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 
 **④ 결과와 해석** · 결과 종류: **실제 동작 확인**
 
-Agent가 종료된 상태라면 `status`는 프로세스 `없음`과 `LISTEN 없음`을 표시합니다.
+Agent 종료와 점검 (주요 줄만 표시)
+
+```text
+[ OK ] 시연용 Agent 종료: (PID)
+(시각) [FAIL] PROCESS no process matches pattern '^/opt/agent-app/bin/agent-app-linux-x86'
+(시각) [FAIL] PORT tcp/15034 not LISTEN
+(시각) [INFO] SUMMARY result=UNHEALTHY exit=1 fail=2 …
+MONITOR_EXIT=1
+```
+
+프로세스와 포트 점검이 모두 실패해 `fail=2`, 종료 코드 1입니다. 실습 실패가 아니라 장애 감지 시험의 기대 결과입니다. 판정 기준은 [STEP 8](#step-8-장애와-경고-판정)의 표와 같습니다.
+
+cron은 Agent와 별개의 서비스이므로 계속 실행됩니다. Agent 종료 후 다음 점검부터 운영 로그에 `PID:N/A`가 기록됩니다.
 
 로그 삭제는 성공하면 아무것도 출력하지 않습니다. 조건이 맞지 않으면 삭제 명령 자체가 실행되지 않습니다. 확인하려면 `echo "${DEMO_LOG:-삭제됨}"`으로 변수가 비었는지 볼 수 있습니다.
 
 **⑤ 설명 포인트**
 
+- `stop`은 여러 조건을 확인한 뒤 시연용으로 띄운 Agent의 프로세스 그룹에만 신호를 보내므로 다른 프로세스를 잘못 끄지 않습니다.
+- STEP 8의 경고는 종료 코드 0, 여기의 장애는 종료 코드 1입니다.
 - 삭제 명령은 실수의 대가가 크므로, 대상 경로·실행 계정·옵션 해석을 각각 제한했습니다.
 - 운영 로그(`monitor.log`)는 이 명령의 패턴과 맞지 않으므로 절대 삭제되지 않습니다.
 

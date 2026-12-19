@@ -308,7 +308,7 @@ Mac이 초기화되면 Machine도 사라질 수 있으므로, 관리 대상 설�
 - 다른 이름의 Machine은 `--machine NAME`으로 지정합니다. 기존 Machine을 삭제하거나 초기화하는 기능은 없습니다.
 - `verify`는 임시 로그로 `monitor.sh`를 시험하고 Mac에서 SSH 배너와 UFW 허용·차단을 확인합니다. Agent가 꺼져 있으면 `monitor.sh`의 `exit 1`은 예상된 장애 감지로 처리합니다.
 - `apply`는 `secret.key`가 없으면 실습용 고정 문자열로 생성합니다. Mac의 SSH 키와 이전 Machine의 `monitor.log` 이력은 별도로 준비합니다.
-- `verify --wait-cron`은 예전 상세 로그의 `trigger=cron` 줄만 세므로 현재 공식 형식의 예약 실행을 집계하지 못합니다. 수동 점검과 로그 순환이 없는 구간에서 crontab 설정, `monitor.log`의 줄 수 증가, 최근 기록 시각을 함께 확인합니다. [Cron 시연 명령](docs/peer-review.md#step-10-cron)
+- `verify --wait-cron`은 예전 상세 로그의 `trigger=cron` 줄만 세므로 현재 공식 형식의 예약 실행을 집계하지 못합니다. 수동 점검과 로그 순환이 없는 구간에서 crontab 설정, `monitor.log`의 줄 수 증가, 최근 기록 시각을 함께 확인합니다. [Cron 상세 검증 명령](docs/peer-review-details.md#6-cron과-로그-관리)
 
 상세 절차와 재구축 검증 결과는 [복구 자동화 문서](docs/b4-1-recovery.md)에 있습니다.
 
@@ -328,6 +328,7 @@ Codyssey_B4-1/
 │   ├── prepare-demo.sh             # (Mac) 환경 준비 및 제공 Agent 설치·검증
 │   ├── bootstrap-orbstack.sh        # (Mac) 생성·점검·적용·검증 진입점
 │   ├── demo-agent.sh                # (Mac) 시연용 Agent 기동·상태 확인·종료
+│   ├── demo-logrotate.sh            # (Mac) 테스트 로그로 실제 순환 시연
 │   ├── machine-setup.sh             # (Machine 안, root) 단계별 check / apply
 │   └── monitor-cron.sh              # agent-admin crontab 항목 관리
 └── docs/
@@ -347,6 +348,7 @@ Codyssey_B4-1/
 - **제공 Agent는 수정하지 않았습니다.** Agent가 요구하는 계정·권한·환경변수·포트 조건을 Linux 환경 쪽에서 맞췄습니다.
 - **Agent는 상주 서비스가 아닙니다.** systemd 서비스로 등록하지 않았고, 이 미션에서 등록한 cron 작업도 Agent를 실행하지 않습니다([§1](#1-전체-시스템-구조)).
 - **로그 순환은 엄격한 실시간 크기 제한이 아닙니다.** 하루 한 번 검사하며, 운영 Machine에서는 로그가 임계값(9 MiB)의 4%에도 못 미쳐 순환이 일어나지 않았습니다. 강제 순환은 하지 않았고 순환 동작은 테스트 Machine에서 검증했습니다([§4.4](#44-로그-순환-정책)).
+- **측정값은 기록하지만 경고 이력은 저장하지 않습니다.** `monitor.log`에는 공식 형식의 측정값만 남고, `WARNING` 판정은 `monitor.sh`의 표준 출력에만 나옵니다. cron 작업은 표준 출력을 버리므로 자동 점검 중의 경고는 이력으로 남지 않습니다. 향후에는 공식 로그 형식을 유지하면서 `WARNING`·`FAIL` 판정을 별도 이벤트 로그(파일 또는 syslog)에 남겨 개선할 수 있습니다.
 - **SSH 배너 확인과 로그인 인증은 서로 다른 검증입니다.** 화면 증빙(S1)은 20022에서 OpenSSH 배너가 응답하는 것까지를 보여 줍니다. 실제 키 로그인 성공은 Machine 기본 사용자로 확인한 텍스트 기록입니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)). `agent-*` 계정은 비밀번호가 잠겨 있고 SSH 키가 없어 원격 로그인 대상으로 구성하지 않았습니다.
 - **`monitor.log`에는 두 형식이 함께 있습니다.** 공식 형식 도입(작업 18) 이전의 상세 형식 줄을 지우지 않았기 때문입니다. 형식 검사는 최근 줄을 기준으로 합니다.
 - **보너스 과제는 수행하지 않았습니다.** `report.sh`, 7일 압축·30일 삭제 정책은 구현되어 있지 않습니다.

@@ -14,7 +14,7 @@
 | [1-2](#q1-2) | 방화벽 활성화, 20022/tcp·15034/tcp만 허용 | STEP 2 | [3/13][scene3] |
 | [1-3](#q1-3) | agent-admin/dev/test 계정, agent-common/core 그룹 | STEP 3 | [4/13][scene4] |
 | [1-4](#q1-4) | Boot Sequence 5단계 `[OK]`, `Agent READY` | STEP 6 | [7/13][scene7] |
-| [1-5](#q1-5) | 프로세스·포트 점검, 비정상 시 exit 1 | STEP 7·8 | [8/13][scene8] |
+| [1-5](#q1-5) | 프로세스·포트 점검, 비정상 시 exit 1 | STEP 7·전체 정리 | [8/13][scene8] |
 | [1-6](#q1-6) | `monitor.log` 지정 포맷 누적 기록 | STEP 9 | [10/13][scene10] |
 | [1-7](#q1-7) | cron 매분 실행으로 로그 자동 증가 | STEP 10 | [11/13][scene11] |
 | [1-8](#q1-8) | 로그 용량 관리 10MB/10개 설정과 동작 | STEP 11 | [12/13][scene12] |
@@ -119,7 +119,7 @@ Agent READY
 
 > monitor.sh가 프로세스/포트 상태를 점검하고, 비정상 상태에서 exit 1로 종료되는가?
 
-**시연** · STEP 7(`monitor_demo`, 정상) → STEP 8(Agent 종료 후 `monitor_demo`, 장애)
+**시연** · STEP 7(`monitor_demo`, 정상) → 전체 정리(Agent 종료 후 `monitor_demo`, 장애)
 
 **답변** · 네. `monitor.sh`는 Agent 프로세스와 TCP 15034 LISTEN을 확인하고, 하나라도 실패하면 exit 1로 끝납니다. 프로세스와 포트를 따로 보면 각각 놓치는 경우가 있어서 두 결과를 서로 대조합니다.
 
@@ -133,7 +133,7 @@ Agent READY
 | Agent 실행 중 (S6-A) | OK pid=[180046 180047] | OK 소유 PID 180047 | HEALTHY · exit 0 |
 | Agent 종료 후 (S6-B) | FAIL | FAIL 15034 LISTEN 없음 | UNHEALTHY · exit 1 |
 
-STEP 8의 `FAIL`·`UNHEALTHY`·`MONITOR_EXIT=1`은 실습 실패가 아니라 장애 감지 시험의 기대 결과입니다.
+전체 정리의 `FAIL`·`UNHEALTHY`·`MONITOR_EXIT=1`은 실습 실패가 아니라 장애 감지 시험의 기대 결과입니다.
 
 **증거** · [화면 S6-A](evidence/screenshots/S6-A-monitor-healthy-2026-11-18.png)·[S6-B](evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png), [bin/monitor.sh](../bin/monitor.sh)
 
@@ -143,7 +143,7 @@ STEP 8의 `FAIL`·`UNHEALTHY`·`MONITOR_EXIT=1`은 실습 실패가 아니라 �
 
 > /var/log/agent-app/monitor.log가 지정 포맷으로 누적 기록되는가?
 
-**시연** · STEP 9 · `B cat "${DEMO_LOG:?}"`, `B stat -c '%U:%G %a %n' "$MONITOR_LOG"`
+**시연** · STEP 9 · 운영 로그를 `less`, `tail -n 10`, `wc -l`, `ls -lh`로 조회
 
 **답변** · 네. 로그 파일은 `/var/log/agent-app/monitor.log`(`agent-admin:agent-core 660`)이고, 실행 한 번에 정확히 한 줄을 지정 포맷으로 덧붙입니다.
 
@@ -153,7 +153,7 @@ STEP 8의 `FAIL`·`UNHEALTHY`·`MONITOR_EXIT=1`은 실습 실패가 아니라 �
 [2026-11-18 16:25:33] PID:N/A CPU:0.0% MEM:3.3% DISK_USED:0.2%
 ```
 
-`PID:N/A`는 그 실행에서 Agent PID를 확인하지 못했다는 뜻이며 값을 추측해 채우지 않습니다. 시연은 운영 로그를 건드리지 않도록 별도 시연용 로그(`DEMO_LOG`)에 기록하고, 운영 로그의 누적은 [1-7](#q1-7)의 cron 시연에서 확인합니다. 포맷을 이렇게 고정한 이유는 [2-2](#q2-2)에 있습니다.
+`PID:N/A`는 그 실행에서 Agent PID를 확인하지 못했다는 뜻이며 값을 추측해 채우지 않습니다. 수동 점검은 운영 로그를 건드리지 않도록 별도 시연용 로그(`DEMO_LOG`)에 기록하고, STEP 9에서는 cron이 쌓은 운영 로그를 읽기만 합니다. 포맷을 이렇게 고정한 이유는 [2-2](#q2-2)에 있습니다.
 
 **증거** · [화면 S8](evidence/screenshots/S8-monitor-log-2026-11-18.png)
 
@@ -163,7 +163,7 @@ STEP 8의 `FAIL`·`UNHEALTHY`·`MONITOR_EXIT=1`은 실습 실패가 아니라 �
 
 > cron 매분 실행으로 monitor.log가 자동 증가하는가?
 
-**시연** · STEP 10 (`sleep 70` 전후로 inode·줄 수·최근 기록 비교)
+**시연** · STEP 10 · `B crontab -u agent-admin -l`, `B tail -n 10 "$MONITOR_LOG"`로 누적 기록의 시각 간격 확인
 
 **답변** · 네. agent-admin의 crontab에 매분 실행을 등록했습니다. root crontab은 쓰지 않습니다.
 
@@ -172,7 +172,7 @@ $ B crontab -u agent-admin -l
 * * * * * MONITOR_TRIGGER=cron /opt/agent-app/bin/monitor.sh >/dev/null 2>&1
 ```
 
-자동 실행은 같은 inode의 로그에서 줄 수가 1분에 한 줄씩 느는지로 확인합니다. 11월 13일에는 63초 사이 2319줄에서 2320줄로, 11월 14일에는 3058줄에서 3060줄로 늘었고 최근 줄 시각이 매분 `HH:MM:02`였습니다. cron은 로그인 셸 설정을 읽지 않으므로 `monitor.sh`가 `/etc/default/agent-app`을 직접 읽고 `PATH`도 고정합니다. Agent가 종료돼도 cron은 계속 실행되므로 `PID:N/A` 줄이 기록될 수 있습니다.
+시연에서는 누적 기록의 시각이 약 1분 간격인지로 자동 실행을 확인합니다. 상세 검증에서는 같은 inode의 로그에서 줄 수가 1분에 한 줄씩 느는지 확인했습니다([명령](peer-review-details.md#6-cron과-로그-관리)). 11월 13일에는 63초 사이 2319줄에서 2320줄로, 11월 14일에는 3058줄에서 3060줄로 늘었고 최근 줄 시각이 매분 `HH:MM:02`였습니다. cron은 로그인 셸 설정을 읽지 않으므로 `monitor.sh`가 `/etc/default/agent-app`을 직접 읽고 `PATH`도 고정합니다. Agent가 종료돼도 cron은 계속 실행되므로 `PID:N/A` 줄이 기록될 수 있습니다.
 
 **증거** · [config/crontab-agent-admin.example](../config/crontab-agent-admin.example), [화면 S9](evidence/screenshots/S9-cron-2026-11-18.png), 11월 14일 회귀 기록 `## cron + log`
 
@@ -182,7 +182,7 @@ $ B crontab -u agent-admin -l
 
 > monitor.log 용량 관리(10MB/10개)가 설정되어 있고 동작을 설명할 수 있는가?
 
-**시연** · STEP 11 · `B logrotate -d …`, `B systemctl list-timers logrotate.timer --no-pager`
+**시연** · STEP 11 · `B logrotate -d …`, `B systemctl list-timers logrotate.timer --no-pager`, `./scripts/demo-logrotate.sh`(테스트 로그의 실제 순환)
 
 **답변** · 네. 정책은 파일당 최대 10MB, 최대 10개입니다. 구현은 10MB를 넘지 않도록 9 MiB(9,437,184 B)에서 순환하고, 활성 파일 1개와 보관본 9개를 유지합니다(`size 9M`, `rotate 9`).
 
@@ -225,7 +225,7 @@ $ B crontab -u agent-admin -l
 
 > CPU/MEM/DISK 값을 어떤 방식으로 추출/파싱했고, 로그 포맷을 왜 그 형태로 고정했는지 설명할 수 있는가?
 
-**시연** · STEP 7 출력의 `CPU`·`MEM`·`DISK` 줄, STEP 9의 시연용 로그
+**시연** · STEP 7 출력의 `CPU`·`MEM`·`DISK` 줄, STEP 9의 운영 로그
 
 **답변** · 세 값 모두 리눅스가 제공하는 원천 데이터를 `awk`로 직접 계산합니다.
 
@@ -273,7 +273,7 @@ $ B crontab -u agent-admin -l
 
 > 용량 기반 로그 관리(10MB/10개)를 어떤 방식(logrotate/스크립트)으로 구현했는지 설명할 수 있는가?
 
-**시연** · STEP 11 · `logrotate -d`는 실제 파일을 순환하거나 삭제하지 않고 정책만 검증합니다.
+**시연** · STEP 11 · `logrotate -d`로 운영 정책을 검증하고, `demo-logrotate.sh`로 테스트 로그의 실제 순환을 확인합니다.
 
 **답변** · 스크립트에 직접 구현하지 않고 Ubuntu 기본 logrotate를 썼습니다. 설정 파일은 `/etc/logrotate.d/agent-app`입니다.
 
@@ -356,7 +356,7 @@ $ B crontab -u agent-admin -l
 
 > "경고는 출력하되 종료하지 않는 항목"(방화벽 비활성/임계치 초과)을 분리한 운영상의 이유를 설명할 수 있는가?
 
-**시연** · STEP 8 · `orb -m "$MACHINE" sudo -l -U agent-admin`, Agent 종료 후 `monitor_demo`
+**시연** · STEP 8 · `orb -m "$MACHINE" sudo -l -U agent-admin`, `MONITOR_MEM_WARN=1`로 점검해 `WARNING`과 `HEALTHY exit 0` 확인
 
 **답변** · 종료 코드는 "Agent 서비스가 동작하는가"라는 한 가지 질문에만 답하게 했습니다. 방화벽 비활성과 자원 임계치 초과는 서비스가 멈춘 것이 아니라 주의가 필요한 상태입니다. 이것까지 exit 1로 만들면 종료 코드를 보고 경보를 보내는 자동화가 거짓 장애 경보를 내고, 경보가 잦으면 사람들이 진짜 장애 경보도 무시하게 됩니다.
 
@@ -381,7 +381,7 @@ $ B crontab -u agent-admin -l
 
 > 리다이렉션 기호 > 와 >> 차이를 설명하고, 로그 누적에 >>가 필요한 이유를 설명할 수 있는가?
 
-**시연** · STEP 9 · 시연용 로그에 STEP 7·8의 기록이 차례로 쌓여 있는 것을 보여 줌
+**시연** · STEP 9 · 운영 로그에 이전 기록이 지워지지 않고 차례로 쌓여 있는 것을 보여 줌
 
 **답변** · `>`는 파일을 비운 뒤 새로 쓰고(덮어쓰기), `>>`는 기존 내용 끝에 이어 씁니다(덧붙이기).
 
