@@ -1,6 +1,6 @@
 # B4-1 상세 실습 및 검증 안내서
 
-10~15분 시연은 [동료평가 시연 안내서](peer-review.md)를 사용합니다. 이 문서는 이전의 상세 실습 명령과 확인 절차를 보존하며, 하단에 [필수 13개 항목과 검증 근거](#필수-13개-항목과-검증-근거)를 연결합니다. 3~5단계의 긴 기동·종료 명령은 수동 재현용입니다. 일반 시연은 [STEP 6](peer-review.md#step-6-agent-실행)과 [STEP 8](peer-review.md#step-8-장애와-경고-판정)의 스크립트를 사용합니다.
+10~15분 시연은 [동료평가 시연 안내서](peer-review.md)를 사용합니다. 이 문서는 이전의 상세 실습 명령과 확인 절차를 보존하며, 하단에 [필수 13개 항목과 검증 근거](#필수-13개-항목과-검증-근거)를 연결합니다. 3~5단계의 긴 기동·종료 명령은 수동 재현용입니다. 일반 시연은 [STEP 6](peer-review.md#step-6-agent-실행)과 [전체 정리](peer-review.md#전체-정리)의 스크립트를 사용합니다. 6단계의 70초 전후 비교도 기본 시연에서는 생략하고 이 문서에 보존합니다.
 
 [Quick Start](../README.md#0-quick-start--환경-구축-및-시연-준비)에서 `[DONE] 실습 준비 완료`를 확인한 뒤 아래 명령을 Mac의 저장소 디렉터리에서 실행합니다. 필수 항목별 증빙과 설계 설명은 다음 자료에서 확인할 수 있습니다. [README](../README.md) · [미션 스토리][story] · [요구사항 수행 내역서](b4-1-final-evidence.md)
 
@@ -157,6 +157,8 @@ B runuser -u agent-admin -- rmdir -- "$DEMO_DIR"
 
 **목적** · cron의 매분 실행으로 발생한 로그 증가와 로그 순환 정책을 확인합니다.
 
+`sleep 70`에서 커서가 멈춘 것처럼 보여도 정상입니다. 60초보다 길게 기다려 매분 실행이 최소 한 번 들어가게 합니다.
+
 ```bash
 B systemctl is-active cron
 B crontab -u agent-admin -l
@@ -171,6 +173,8 @@ B logrotate -d /etc/logrotate.d/agent-app 2>&1 | grep -E 'rotating pattern|consi
 B systemctl is-active logrotate.timer
 B systemctl list-timers logrotate.timer --no-pager
 ```
+
+*inode를 확인하는 이유* · inode는 파일 시스템이 파일마다 붙이는 고유 번호입니다. 이름이 같아도 파일이 새로 만들어지면(예: 로그 순환) inode가 바뀝니다. 대기 전후 inode가 같아야 "같은 파일에 줄이 추가되었다"고 판단할 수 있습니다.
 
 **정상 결과** · cron이 `active`이고 crontab에 `* * * * * MONITOR_TRIGGER=cron /opt/agent-app/bin/monitor.sh …`가 있습니다. 수동 점검이나 순환이 없는 70초 동안 같은 inode의 운영 로그(`agent-admin:agent-core 660`)에서 줄 수가 1개 이상 늘고, 최근 기록은 약 1분 간격입니다. logrotate 정책은 `size 9M`·`rotate 9`이며, 시험 출력은 `9437184 bytes (9 rotations)`, 타이머는 `active`입니다. [README의 로그 순환 설계](../README.md#44-로그-순환-정책) · [cron 증빙](evidence/screenshots/S9-cron-2026-11-18.png)
 
@@ -195,7 +199,7 @@ B systemctl list-timers logrotate.timer --no-pager
 5. **Agent 환경변수 5개** · [STEP 5](peer-review.md#step-5-환경변수) · [환경변수·키 파일 증빙](evidence/screenshots/S4-env-key-2026-11-17.png)
 6. **Agent 시작 점검과 TCP 15034 LISTEN** · [STEP 6](peer-review.md#step-6-agent-실행) · [시작 점검](evidence/screenshots/S5-A-agent-boot-2026-11-17.png) · [포트 소유 PID](evidence/screenshots/S5-B-agent-listen-2026-11-17.png)
 7. **`monitor.sh` 구현과 권한** · [STEP 7](peer-review.md#step-7-모니터링-스크립트) · [소스](../bin/monitor.sh) · [권한 증빙](evidence/screenshots/S3-B1-folder-permissions-2026-11-16.png)
-8. **프로세스·포트 Health Check와 종료 코드** · [STEP 7](peer-review.md#step-7-모니터링-스크립트) · [STEP 8](peer-review.md#step-8-장애와-경고-판정) · [정상](evidence/screenshots/S6-A-monitor-healthy-2026-11-18.png) · [장애](evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png)
+8. **프로세스·포트 Health Check와 종료 코드** · [STEP 7](peer-review.md#step-7-모니터링-스크립트) · [전체 정리](peer-review.md#전체-정리) · [정상](evidence/screenshots/S6-A-monitor-healthy-2026-11-18.png) · [장애](evidence/screenshots/S6-B-monitor-unhealthy-2026-11-18.png)
 9. **방화벽 비활성 경고** · [STEP 8](peer-review.md#step-8-장애와-경고-판정) · [UFW 비활성 시험](b4-1-monitor.md#작업-19-ufw-상태-점검과-최소-권한)
 10. **CPU·메모리·디스크 수집과 임계값 경고** · [STEP 8](peer-review.md#step-8-장애와-경고-판정) · [임계값 검증 화면](evidence/screenshots/README.md#s7--자원-사용률임계값-2026-11-18)
 11. **`monitor.log` 형식과 누적 기록** · [STEP 9](peer-review.md#step-9-로그-기록) · [운영 로그 증빙](evidence/screenshots/S8-monitor-log-2026-11-18.png)
