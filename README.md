@@ -309,6 +309,7 @@ Codyssey_B4-1/
     ├── b4-1-final-evidence.md       # 요구사항 수행 내역서
     ├── peer-review.md               # 동료평가 안내서
     ├── peer-review-command-guide.md # 동료평가 명령어 학습 안내서
+    ├── peer-review-checklist.md     # 동료평가 확인 항목 19개 답변
     ├── peer-review-details.md       # 상세 실습·검증 안내서
     ├── evidence/                    # 화면 증빙 20장, 회귀 출력 원본
     ├── learning/                    # 0~7강 학습자료
@@ -331,6 +332,7 @@ Codyssey_B4-1/
 
 - [동료평가 시연 안내서](docs/peer-review.md) — STEP 0~11 핵심 명령과 미션 스토리
 - [동료평가 명령어 학습 안내서](docs/peer-review-command-guide.md) — STEP 0~11 명령어의 옵션·실행 결과 해설
+- [동료평가 확인 항목 답변](docs/peer-review-checklist.md) — 확인표 19개 항목의 답변과 시연 STEP·미션 스토리 장면
 - [상세 실습 및 검증 안내서](docs/peer-review-details.md) — 전체 명령과 필수 13개 항목별 근거
 - [요구사항 수행 내역서](docs/b4-1-final-evidence.md) — 필수 13개 항목의 요구·적용값·명령·결과·증빙 위치
 - [화면 증빙 S1~S10](docs/evidence/screenshots/README.md) — PNG 20장, 화면별 증명 범위
