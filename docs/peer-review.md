@@ -6,7 +6,7 @@
 
 시연은 STEP 0~5에 4분, STEP 6~8에 4분, STEP 9~11과 정리에 4분을 잡습니다. 각 STEP의 결과를 확인한 뒤 하단의 미션 스토리에서 개념을 설명합니다.
 
-`구성 참고`는 환경을 만들 때 사용한 명령입니다. 시연에서는 `시연` 코드 블록을 실행합니다. 전체 명령과 필수 13개 항목별 근거는 [상세 실습 안내서](peer-review-details.md)와 [요구사항 수행 내역서](b4-1-final-evidence.md)에 있습니다. 명령어와 옵션의 의미는 각 STEP 하단의 [명령어 해설](peer-review-command-guide.md) 링크에서 확인합니다.
+`구성 참고`는 환경을 만들 때 사용한 명령입니다. 시연에서는 `시연` 코드 블록을 실행합니다. 전체 명령과 필수 13개 항목별 근거는 [상세 실습 안내서](peer-review-details.md)와 [요구사항 수행 내역서](b4-1-final-evidence.md)에 있습니다. 명령어와 옵션의 의미는 각 STEP 하단의 [명령어 해설](peer-review-command-guide.md) 링크에서 확인합니다. 확인표 항목별 답변은 [동료평가 확인 항목 답변](peer-review-checklist.md)에 있습니다.
 
 ## STEP 0. Linux 서버 준비
 
