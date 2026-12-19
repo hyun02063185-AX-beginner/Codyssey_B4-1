@@ -589,7 +589,7 @@ runuser -u agent-admin -- env -i --default-signal=INT PATH=/usr/bin:/bin HOME=/h
 | `--wait` | Agent가 끝날 때까지 기다림. 그래서 터미널 1은 Agent 출력 화면으로 유지됩니다 |
 | `bash -c '…'` 내부 | `cd $HOME` → `set -a; . /etc/default/agent-app; set +a`([STEP 5](#step-5-환경변수)) → 시연 식별자 UUID 생성 → `DEMO_RUN=PID:UUID` 출력 → `exec`로 Agent 실행 |
 
-`exec`는 현재 프로세스를 Agent로 **바꿔치기**하므로 PID가 그대로 유지됩니다. 그래서 `DEMO_RUN`의 PID는 Agent의 PID이면서 세션 번호(SID)와 프로세스 그룹 번호(PGID)와도 같습니다. 터미널 2에 `DEMO_RUN=…` 줄을 붙여 넣는 것은 그 값으로 셸 변수 `DEMO_RUN`을 만드는 변수 대입입니다.
+`exec`는 현재 프로세스를 Agent로 **바꿔치기**하므로 PID가 그대로 유지됩니다. 그래서 `DEMO_RUN`의 PID는 Agent의 PID이면서 세션 번호(SID)와 프로세스 그룹 번호(PGID)와도 같습니다. 터미널 2에 `DEMO_RUN=…` 줄을 붙여 넣는 것은 그 값으로 셸 변수 `DEMO_RUN`을 만드는 변수 대입입니다. `stop`은 PID와 UUID를 모두 확인하므로 한 줄 전체를 복사해야 하며, PID만 있으면 실패합니다.
 
 *`status`가 내부에서 실행하는 조회 명령*
 
@@ -990,7 +990,7 @@ B tail -n 2 "$MONITOR_LOG"
 | `-l` | 옵션 | 목록 출력(list). 내용을 바꾸지 않음 |
 | `stat -c 'inode=%i'` | 명령어 + 옵션 | 파일의 inode 번호 출력 |
 | `wc -l` | 명령어 + 옵션 | 줄 수(line count) 세기 |
-| `sleep 70` | 명령어 + 인자 | **Mac에서** 70초 대기. 60초보다 길어 매분 실행이 최소 한 번 들어갑니다 |
+| `sleep 70` | 명령어 + 인자 | **Mac에서** 70초 대기. 60초보다 길어 매분 실행이 최소 한 번 들어갑니다. 대기 중에는 출력이 없는 것이 정상입니다 |
 | `tail -n 2` | 명령어 + 옵션 | 파일의 마지막 2줄 출력 |
 
 *inode를 확인하는 이유* · inode는 파일 시스템이 파일마다 붙이는 고유 번호입니다. 이름이 같아도 파일이 새로 만들어지면(예: 로그 순환) inode가 바뀝니다. 대기 전후 inode가 같아야 "같은 파일에 줄이 추가되었다"고 판단할 수 있습니다.
@@ -1145,16 +1145,21 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 
 > [실습 전체 정리로 돌아가기](peer-review.md#전체-정리) · [미션 스토리 13/13][scene13]
 
-**① 목적** · STEP 7에서 만든 시연용 임시 로그를 안전하게 삭제합니다.
+**① 목적** · Agent의 종료 상태를 확인하고, STEP 7에서 만든 시연용 임시 로그를 안전하게 삭제합니다.
 
 **② 실행 명령**
 
 ```bash
+# Agent 상태 확인
+./scripts/demo-agent.sh --machine "$MACHINE" status
+# 이번 시연에서 직접 시작한 Agent가 아직 실행 중일 때만
+./scripts/demo-agent.sh --machine "$MACHINE" stop "${DEMO_RUN:?}"
+# 시연용 로그 삭제
 [[ "${DEMO_LOG:-}" == /tmp/b4-peer-monitor.?????? ]] &&
   B runuser -u agent-admin -- rm -- "$DEMO_LOG" && unset DEMO_LOG
 ```
 
-**③ 구성 요소** · 처리 순서대로
+**③ 구성 요소** · `status`는 [STEP 6](#step-6-agent-실행), `stop`은 [STEP 8](#step-8-장애와-경고-판정)과 같습니다. 아래는 로그 삭제 명령의 처리 순서입니다.
 
 | 순서 | 요소 | 의미 |
 |---|---|---|
@@ -1190,7 +1195,9 @@ Thu 2026-12-17 00:00:00 KST 9h left  Wed 2026-12-16 00:00:02 KST 14h ago  logrot
 
 **④ 결과와 해석** · 결과 종류: **실제 동작 확인**
 
-성공하면 아무것도 출력하지 않습니다. 조건이 맞지 않으면 삭제 명령 자체가 실행되지 않습니다. 확인하려면 `echo "${DEMO_LOG:-삭제됨}"`으로 변수가 비었는지 볼 수 있습니다.
+Agent가 종료된 상태라면 `status`는 프로세스 `없음`과 `LISTEN 없음`을 표시합니다.
+
+로그 삭제는 성공하면 아무것도 출력하지 않습니다. 조건이 맞지 않으면 삭제 명령 자체가 실행되지 않습니다. 확인하려면 `echo "${DEMO_LOG:-삭제됨}"`으로 변수가 비었는지 볼 수 있습니다.
 
 **⑤ 설명 포인트**
 
