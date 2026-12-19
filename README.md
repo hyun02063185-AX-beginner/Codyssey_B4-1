@@ -104,7 +104,7 @@ flowchart TB
 
 - **SSH는 22번 대신 20022번 포트**를 쓰고, **root 원격 로그인을 막았습니다**(`PermitRootLogin no`). 관리자 계정을 직접 노리는 접속을 차단하기 위해서입니다. 설정은 기본 파일을 고치지 않고 별도 조각 파일(`sshd_config.d/10-b4-mission.conf`)에 두었고, 포트를 한 곳에서만 관리하도록 `ssh.socket`을 끄고 `ssh.service`를 상시 실행합니다.
 - **UFW는 들어오는 연결을 기본 차단**하고 TCP 20022·15034만 허용합니다. 원격 관리 중에 스스로 접속을 끊지 않도록 20022 허용 규칙을 먼저 추가한 뒤 방화벽을 켰습니다.
-- 검증: Mac에서 20022 연결 성공, 22·15035 연결 실패([TCP 연결 시험 화면](docs/evidence/screenshots/S1-S2-tcp-connect-2026-11-14.png)). root에 유효한 키를 임시 등록해도 sshd가 `ROOT LOGIN REFUSED`로 거부했습니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)).
+- 검증: Mac에서 20022 연결 성공, 22·15035 연결 실패([TCP 연결 시험 화면](docs/evidence/screenshots/S1-S2-tcp-connect-2026-11-14.png)). root에 유효한 키를 임시 등록해도 sshd가 `ROOT LOGIN REFUSED`로 거부했습니다([환경 문서 §10](docs/orbstack-environment.md#10-ssh-20022-구성-및-검증-기록)). `ss -tulnp` 출력 원문과 위협 모델은 [SSH·방화벽 문서](docs/b4-1-ssh-firewall.md)에 있습니다.
 
 ### 2.2 사용자·그룹으로 나눈 접근 권한
 
@@ -332,6 +332,7 @@ Codyssey_B4-1/
 │   └── monitor-cron.sh              # agent-admin crontab 항목 관리
 └── docs/
     ├── b4-1-final-evidence.md       # 요구사항 수행 내역서
+    ├── b4-1-ssh-firewall.md         # SSH·방화벽 실행 증거와 위협 모델
     ├── peer-review.md               # 동료평가 안내서
     ├── peer-review-command-guide.md # 동료평가 명령어 학습 안내서
     ├── peer-review-checklist.md     # 동료평가 항목 1~4(문항 19개) 답변
@@ -361,7 +362,7 @@ Codyssey_B4-1/
 - [상세 실습 및 검증 안내서](docs/peer-review-details.md) — 전체 명령과 필수 13개 항목별 근거
 - [요구사항 수행 내역서](docs/b4-1-final-evidence.md) — 필수 13개 항목의 요구·적용값·명령·결과·증빙 위치
 - [화면 증빙 S1~S10](docs/evidence/screenshots/README.md) — PNG 20장, 화면별 증명 범위
-- 기술별 상세 기록 — [OrbStack·SSH·UFW](docs/orbstack-environment.md) · [권한·ACL](docs/b4-1-permission-plan.md) · [Agent 실행](docs/b4-1-agent-runtime.md) · [monitor.sh](docs/b4-1-monitor.md) · [cron](docs/b4-1-cron.md) · [로그 순환](docs/b4-1-log-rotation.md) · [복구 자동화](docs/b4-1-recovery.md)
+- 기술별 상세 기록 — [SSH·방화벽 증거와 위협 모델](docs/b4-1-ssh-firewall.md) · [OrbStack·SSH·UFW](docs/orbstack-environment.md) · [권한·ACL](docs/b4-1-permission-plan.md) · [Agent 실행](docs/b4-1-agent-runtime.md) · [monitor.sh](docs/b4-1-monitor.md) · [cron](docs/b4-1-cron.md) · [로그 순환](docs/b4-1-log-rotation.md) · [복구 자동화](docs/b4-1-recovery.md)
 - [학습자료 0~7강](docs/learning/README.md) — 셸 기초부터 cron·logrotate까지
 - [미션 스토리][story] — 미션의 작동 흐름을 단계별 시각 자료로 따라가기
 - [개념지도][concepts] — 미션에 등장하는 개념 사이의 관계 탐색
