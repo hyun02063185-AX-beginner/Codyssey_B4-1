@@ -671,7 +671,7 @@ B stat -c '%U:%G %a %n' /opt/agent-app/bin/monitor.sh
 monitor_demo() {
   local rc=0
   B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_LOG:?}" \
-    /opt/agent-app/bin/monitor.sh || rc=$?
+    "$@" /opt/agent-app/bin/monitor.sh || rc=$?
   printf 'MONITOR_EXIT=%s\n' "$rc"
 }
 DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && monitor_demo
@@ -708,6 +708,7 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 | `env -i PATH=/usr/bin:/bin` | 환경변수를 비우고 최소 `PATH`만 설정. cron처럼 환경변수가 거의 없는 조건에서도 `monitor.sh`가 스스로 설정 파일을 읽는지 확인 |
 | `MONITOR_LOG_FILE="${DEMO_LOG:?}"` | 기록 파일을 운영 로그 대신 임시 로그로 지정. `:?`는 `DEMO_LOG`가 비어 있으면 **오류를 내고 실행을 멈추는** 안전장치입니다 |
 | `\` | 줄이 다음 줄로 이어짐 |
+| `"$@"` | 함수 뒤에 적은 인자를 그대로 전달. 인자가 없으면 아무것도 추가되지 않음. [STEP 8](#step-8-장애와-경고-판정)에서 환경변수를 더할 때 사용 |
 | `\|\| rc=$?` | 앞 명령이 실패(0이 아닌 종료 코드)했을 때만 그 종료 코드를 `rc`에 저장 |
 | `printf 'MONITOR_EXIT=%s\n' "$rc"` | `%s` 자리에 `rc` 값을 넣어 출력. `\n`은 줄바꿈 |
 
@@ -759,7 +760,7 @@ MONITOR_EXIT=0
 | `SUMMARY result=HEALTHY exit=0` | 최종 판정 정상 |
 | `MONITOR_EXIT=0` | 변수 `rc`에 저장된 **`monitor.sh`의** 종료 코드가 0 |
 
-*CPU·MEM·DISK의 측정 범위* · Agent 프로세스만의 사용량이 아닙니다. Agent를 포함해 Ubuntu Linux에서 실행 중인 모든 것이 함께 반영됩니다.
+*CPU·MEM·DISK의 측정 범위* · Mac 호스트 전체나 Agent 개별 프로세스의 사용률이 아니라 Linux 시스템 전체의 사용률입니다. OrbStack이 Ubuntu 환경에 노출하는 시스템 자원 정보를 기준으로 합니다.
 
 | 항목 | 읽는 곳 | 범위 |
 |---|---|---|
@@ -788,8 +789,7 @@ MONITOR_EXIT=0
 
 ```bash
 orb -m "$MACHINE" sudo -l -U agent-admin
-B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_LOG:?}" \
-  MONITOR_MEM_WARN=1 /opt/agent-app/bin/monitor.sh; echo "MONITOR_EXIT=$?"
+monitor_demo MONITOR_MEM_WARN=1
 ```
 
 **③ 구성 요소**
@@ -802,18 +802,14 @@ B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_L
 | `-l` | 옵션 | sudo로 실행할 수 있는 명령 목록 출력(list) |
 | `-U agent-admin` | 옵션 + 값 | 자신이 아닌 **다른 계정**의 목록을 조회 |
 
-*2~3줄 — 임계값을 낮춘 점검*
-
-[STEP 7](#step-7-모니터링-스크립트)의 `monitor_demo`가 실행하는 명령에 환경변수 하나를 더한 것입니다.
+*2줄 — `monitor_demo MONITOR_MEM_WARN=1`*
 
 | 요소 | 의미 |
 |---|---|
-| `MONITOR_LOG_FILE="${DEMO_LOG:?}"` | STEP 7에서 만든 시연용 로그에 기록 |
-| `MONITOR_MEM_WARN=1` | 메모리 경고 임계값을 10% 대신 1%로 지정. `env` 뒤에 적은 값은 **이 명령으로 시작한 프로세스에만** 전달되므로 설정 파일과 cron 점검은 바뀌지 않음 |
-| `;` | 앞 명령의 성공 여부와 관계없이 다음 명령을 실행 |
-| `echo "MONITOR_EXIT=$?"` | 바로 앞 `monitor.sh`의 종료 코드 출력 |
+| `monitor_demo` | [STEP 7](#step-7-모니터링-스크립트)에서 선언한 함수. 기록도 같은 시연용 로그에 남김 |
+| `MONITOR_MEM_WARN=1` | 함수에 넘기는 **인자**. 함수 안의 `"$@"` 자리에 들어가 `env`가 환경변수로 설정. 메모리 경고 임계값을 10% 대신 1%로 지정 |
 
-실제 부하를 만들지 않고 임계값을 낮추는 이유는, 서버에 영향을 주지 않으면서 같은 판정 코드를 실행할 수 있기 때문입니다.
+이 값은 이번 명령으로 시작한 `monitor.sh`에만 전달되므로 설정 파일과 cron 점검은 바뀌지 않습니다. `MONITOR_MEM_WARN=1 monitor_demo`처럼 앞에 적으면 함수 안의 `env -i`가 환경변수를 비워 적용되지 않습니다. 임계값은 0~100 사이의 소수도 쓸 수 있어, 사용률이 1% 이하이면 `0.1`처럼 더 낮춥니다.
 
 **④ 결과와 해석**
 
@@ -832,7 +828,7 @@ User agent-admin may run the following commands on b4-lab:
 | `NOPASSWD:` | 비밀번호 없이 실행(cron에는 입력할 사람이 없음) |
 | `/usr/sbin/ufw status` | **인자까지 정확히 일치**하는 이 명령 하나만 허용. `ufw disable`, `ufw status verbose`는 거부 |
 
-2~3줄 · 결과 종류: **실제 동작 확인** (주요 줄만 표시)
+2줄 · 결과 종류: **실제 동작 확인** (주요 줄만 표시)
 
 ```text
 (시각) [OK] PROCESS agent process matched pattern …
@@ -942,7 +938,7 @@ B ls -lh "$MONITOR_LOG"
 | `PID:N/A` | 이번 점검에서 **Agent 프로세스를 확인하지 못해** 기록할 PID가 없음(N/A = Not Available). 값을 지어내지 않음 |
 | `CPU` / `MEM` / `DISK_USED` | 점검 시점의 서버 전체 사용률 |
 
-위 예시에서는 첫 줄과 둘째 줄 사이에 Agent가 실행되었습니다. `less`로 앞부분을 보면 공식 형식을 도입하기 전의 상세 형식 줄이 있을 수 있습니다([README §7](../README.md#7-구현-범위와-한계)).
+위 예시에서는 첫 줄과 둘째 줄 사이에 Agent가 실행되어 PID가 나타나고 메모리 사용률이 달라졌습니다. 자원 값은 시스템 전체 기준이므로 변화가 모두 Agent 때문이라고 단정하지는 않습니다. `less`로 앞부분을 보면 공식 형식을 도입하기 전의 상세 형식 줄이 있을 수 있습니다([README §7](../README.md#7-구현-범위와-한계)).
 
 *`PID:N/A`의 정확한 의미* · `monitor.sh`는 프로세스 점검이 `OK`일 때만 PID를 기록합니다. 그래서 `N/A`는 다음 중 하나입니다.
 

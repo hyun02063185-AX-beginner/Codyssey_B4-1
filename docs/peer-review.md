@@ -184,7 +184,9 @@ DEMO_RUN=336752:e7efe11a-276f-4c8e-9862-5220f85c171e
 |---|---|
 | PROCESS · PORT | **Agent** 프로세스와 TCP 15034의 소유 PID |
 | FIREWALL | Ubuntu의 UFW 상태 |
-| CPU · MEM · DISK | Agent 자체의 사용량이 아니라 **Ubuntu Linux 환경 전체**의 자원 사용량(DISK는 `/` 파일 시스템) |
+| CPU · MEM · DISK | **Ubuntu Linux 시스템 전체**의 사용률. CPU는 `/proc/stat`, 메모리는 `/proc/meminfo`, 디스크는 `df`(`/` 파일 시스템)로 측정 |
+
+CPU·MEM·DISK는 Mac 호스트 전체나 Agent 개별 프로세스의 사용률이 아닙니다. OrbStack이 Ubuntu 환경에 노출하는 시스템 자원 정보를 기준으로 합니다.
 
 환경 구축 때 이미 설치된 스크립트이므로, 여기서는 새로 작성하지 않고 실행해 검증합니다.
 
@@ -197,7 +199,7 @@ B stat -c '%U:%G %a %n' /opt/agent-app/bin/monitor.sh
 monitor_demo() {
   local rc=0
   B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_LOG:?}" \
-    /opt/agent-app/bin/monitor.sh || rc=$?
+    "$@" /opt/agent-app/bin/monitor.sh || rc=$?
   printf 'MONITOR_EXIT=%s\n' "$rc"
 }
 DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && monitor_demo
@@ -205,7 +207,7 @@ DEMO_LOG=$(B runuser -u agent-admin -- mktemp /tmp/b4-peer-monitor.XXXXXX) && mo
 
 `stat`은 스크립트의 소유자와 권한을 확인합니다. `monitor_demo`는 운영 계정으로 점검해 종료 코드를 출력하고, 운영 로그와 구분된 시연용 로그에 기록합니다.
 
-**확인** · `agent-dev:agent-core 750`, `OK PROCESS`, 소켓 소유 PID가 일치하는 `OK PORT`, `HEALTHY`, `MONITOR_EXIT=0`이 보입니다. CPU·MEM·DISK는 다른 프로세스의 사용량까지 포함한 값이므로 Agent를 종료해도 0이 되지 않습니다.
+**확인** · `agent-dev:agent-core 750`, `OK PROCESS`, 소켓 소유 PID가 일치하는 `OK PORT`, `HEALTHY`, `MONITOR_EXIT=0`이 보입니다.
 
 [미션 스토리 8/13 · Bash 점검 스크립트 monitor.sh 작성][scene8] · [명령어 해설 · STEP 7](peer-review-command-guide.md#step-7-모니터링-스크립트)
 
@@ -226,11 +228,10 @@ orb -m "$MACHINE" sudo -l -U agent-admin
 이어서 메모리 경고 임계값을 1%로 낮춰 한 번 점검합니다.
 
 ```bash
-B runuser -u agent-admin -- env -i PATH=/usr/bin:/bin MONITOR_LOG_FILE="${DEMO_LOG:?}" \
-  MONITOR_MEM_WARN=1 /opt/agent-app/bin/monitor.sh; echo "MONITOR_EXIT=$?"
+monitor_demo MONITOR_MEM_WARN=1
 ```
 
-STEP 7과 같은 점검에 `MONITOR_MEM_WARN=1`만 추가했습니다. 이 값은 **이번 수동 실행에만** 적용되므로 설정 파일과 cron 점검의 임계값은 10% 그대로입니다. 기록도 STEP 7의 시연용 로그에 남깁니다.
+STEP 7의 점검에 환경변수 하나만 더한 것입니다. 실제 부하를 만들지 않고 **이번 수동 실행에만** 적용되므로, 기본 임계값 10%와 cron 설정은 그대로입니다. 메모리 사용률이 1% 이하라 경고가 나오지 않으면 `MONITOR_MEM_WARN=0.1`처럼 더 낮춥니다.
 
 **확인** · 허용 명령은 `(root) NOPASSWD: /usr/sbin/ufw status` 한 개입니다. 점검 결과에는 `[WARNING] MEM … > threshold 1%`가 나오지만, `OK PROCESS`·`OK PORT`이고 다른 장애가 없으므로 최종 판정은 `HEALTHY`, `MONITOR_EXIT=0`입니다. 경고는 주의 신호이고 Agent 서비스는 정상이기 때문입니다.
 
@@ -271,7 +272,7 @@ B ls -lh "$MONITOR_LOG"
 | `wc -l` | 누적된 전체 기록 줄 수 |
 | `ls -lh` | 소유자·권한과 파일 크기(읽기 쉬운 단위) |
 
-**확인** · 한 줄에 `[시각] PID CPU MEM DISK_USED`가 있습니다. Agent가 실행 중일 때 기록된 줄에는 Agent PID가, 실행 전의 줄에는 `PID:N/A`가 있습니다. 운영 로그의 소유권과 권한은 `-rw-rw----`(뒤에 `+`가 붙을 수 있음), `agent-admin agent-core`입니다.
+**확인** · 한 줄에 `[시각] PID CPU MEM DISK_USED`가 있습니다. STEP 6의 기동 시각을 전후로 비교하면 `PID:N/A`가 Agent PID로 바뀌고, 자원 사용률이 어떻게 달라졌는지 볼 수 있습니다. 기동 전 기록이 최근 10줄에 없으면 `less`에서 위로 이동해 찾습니다. 운영 로그의 소유권과 권한은 `-rw-rw----`(뒤에 `+`가 붙을 수 있음), `agent-admin agent-core`입니다.
 
 [미션 스토리 10/13 · 점검 결과 기록][scene10] · [명령어 해설 · STEP 9](peer-review-command-guide.md#step-9-로그-기록)
 
