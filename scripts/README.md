@@ -8,6 +8,7 @@ B4-1 환경을 재현하기 위한 스크립트를 두는 디렉터리입니다.
 |---|---|---|
 | `prepare-demo.sh` | **Mac** (sudo 불필요) | OrbStack과 제공 Agent 원본을 확인하고 부트스트랩으로 환경을 준비한 뒤 Agent 설치·검증. 기존 설정 복구는 `--repair`로 요청하며, Agent는 실습에서 수동 기동 |
 | `demo-agent.sh` | **Mac** (sudo 불필요) | 시연용 Agent `start`·`status`·`stop DEMO_RUN`. `start`에서 나온 식별자로 해당 시연 세션만 종료. [시연 절차](../docs/peer-review.md#step-6-agent-실행) |
+| `demo-logrotate.sh` | **Mac** (sudo 불필요) | Machine의 임시 디렉터리에서 테스트 로그를 실제 `logrotate`로 순환해 보관 개수와 오래된 로그 삭제를 시연. 운영 로그·설정·타이머·상태 파일은 사용하지 않음. [시연 절차](../docs/peer-review.md#step-11-logrotate) |
 | `bootstrap-orbstack.sh` | **Mac** (sudo 불필요) | Machine 생성(`create`), 지속 상태를 바꾸지 않는 점검(`check`, `--no-run`으로 monitor.sh 시험 실행 생략), 적용(`apply`), 상태 출력(`snapshot`), 설정·Mac 쪽 네트워크 검증(`verify`), 전체(`all`). 기존 Machine 삭제·초기화 기능 없음 |
 | `machine-setup.sh` | Machine 안, root | 단계별 `check`/`apply`/`snapshot`. 보통 `bootstrap-orbstack.sh`가 필요한 파일과 함께 전송해 실행 |
 | `monitor-cron.sh` | Machine 안, root | `agent-admin` crontab의 `monitor.sh` 매분 작업 `install`/`pause`/`resume`/`remove`/`status` |
