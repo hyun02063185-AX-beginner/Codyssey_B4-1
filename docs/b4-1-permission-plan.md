@@ -1,5 +1,7 @@
 # B4-1 디렉터리 권한·ACL 설계 (작업 7)
 
+> **최소 권한 원칙으로 본 현행 정책:** 각 계정에는 맡은 일에 꼭 필요한 권한만 줍니다. API 키(`api_keys`)와 운영 로그(`/var/log/agent-app`)가 필요한 일은 Agent 운영(agent-admin)과 개발(agent-dev)뿐이라 두 디렉터리는 `agent-core` 그룹만 읽기·쓰기(`2770` + 기본 ACL)로 제한했고, QA 계정 agent-test는 업로드 파일(`upload_files`, `agent-common`)만 다룹니다. 테스트 계정이 탈취되거나 실수해도 키를 읽거나 로그를 지워 흔적을 없앨 수 없어 피해 범위가 줄어듭니다. 권한은 사람이 아니라 그룹에 주므로 사람이 바뀌면 그룹 소속만 고치면 됩니다. 같은 원칙으로 agent-admin의 sudo는 `/usr/sbin/ufw status` 한 명령뿐이고, `monitor.sh`(`agent-dev:agent-core 0750`)는 agent-admin이 실행만 할 수 있습니다. 계정별 실제 읽기·쓰기 시험 결과는 [수행 내역서 §2.3](b4-1-final-evidence.md#23-사용자그룹acl--pass-요구-34)에 있습니다.
+
 > **작업 16 정정:** 그룹 소속(common = admin·dev·test, core = admin·dev), monitor.sh 소유권(agent-dev:agent-core 0750), 경고 임계값(20/10/80), `AGENT_KEY_PATH`(`/opt/agent-app/api_keys/t_secret.key`)는 공식 요구에 맞게 변경됐습니다. 이 문서의 해당 값은 당시 기록이며 현행 값은 [공식 정합성 수정](b4-1-official-alignment.md)을 따릅니다.
 
 - 작성: 2026-11-13 / 기준 커밋 `d9b3da2`

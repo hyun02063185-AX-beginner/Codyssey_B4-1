@@ -37,7 +37,7 @@
 - monitor.sh: `agent-dev:agent-core 750`. `agent-admin`이 실행 가능(그룹 권한), `agent-test`는 `Permission denied`.
 - 키 파일: `root:agent-core 640`, 1줄, `agent-admin`·`agent-dev` 읽기 성공, `agent-test` 거부.
 - 임계값 경계(고정 입력): CPU 20.0% → OK, 20.1% → WARNING / MEM 10.0% → OK, 10.1% → WARNING / DISK 임계값=현재값 → OK, 임계값=현재값−0.1 → WARNING. 기본값 출력은 `threshold 20%/10%/80%`.
-- 회귀: cron 매분 실행·`trigger=cron` 기록 계속, `monitor.log` `agent-admin:agent-core 660` 유지, 누적 로그 삭제·초기화 없음(b4-lab 2000줄 이상에서 계속 증가).
+- 회귀: cron 매분 실행·`trigger=cron` 기록 계속(작업 16 당시 상세 로그 형식. 작업 18부터 공식 형식 1줄이며 `trigger` 필드 없음, 현행 확인 방법은 [cron 기록](b4-1-cron.md)), `monitor.log` `agent-admin:agent-core 660` 유지, 누적 로그 삭제·초기화 없음(b4-lab 2000줄 이상에서 계속 증가).
 - 비교는 소수 첫째 자리로 반올림한 값 기준입니다(예: 실제 10.04%는 10.0%로 보여 경고 없음).
 
 ## 제외(이후 작업)
