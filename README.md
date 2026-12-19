@@ -31,6 +31,31 @@
 
 `[DONE] 실습 준비 완료`가 표시되면 `b4-lab`의 환경과 설치된 Agent 파일이 확인된 것입니다. 압축을 다른 곳에 풀었다면 `--agent-source "/경로/agent-app-linux-x86"`를 붙여 실행합니다. 설정에 `[DIFF]`가 나오면 내용을 확인한 뒤 복구할 때만 `--repair`를 붙입니다. 상세 구성과 수동 명령은 [복구 자동화 문서](docs/b4-1-recovery.md)와 [Agent 배포 기록](docs/b4-1-agent-runtime.md#배포)에 있습니다.
 
+### 환경 구축 시 자동 수행하는 작업
+
+`./scripts/prepare-demo.sh`는 새 Machine의 경우 다음 작업을 자동으로 수행합니다. 관련 STEP은 결과를 확인하는 [실습안내서](docs/peer-review.md)의 단계이며, 각 STEP 끝에 미션 스토리 링크가 있습니다.
+
+| 구성 대상 | 자동 수행하는 작업 | 핵심 명령어 | 관련 STEP |
+|---|---|---|---|
+| Ubuntu | 실습 서버 생성 및 필수 패키지 설치 | `orb create`, `apt-get` | [0](docs/peer-review.md#step-0-linux-서버-준비) |
+| SSH | 포트 변경, root 원격 로그인 차단, 서비스 시작 | `sshd`, `systemctl` | [1](docs/peer-review.md#step-1-ssh-원격-접속) |
+| 방화벽 | 기본 차단 정책 및 필요한 포트 허용 | `ufw` | [2](docs/peer-review.md#step-2-방화벽) |
+| 사용자·그룹 | 사용자 3개, 그룹 2개 생성 및 소속 지정 | `groupadd`, `useradd`, `usermod` | [3](docs/peer-review.md#step-3-사용자와-그룹) |
+| sudoers | 운영 계정에 `ufw status` 명령만 관리자 권한으로 허용 | `install`, `visudo` | [8](docs/peer-review.md#step-8-장애와-경고-판정) |
+| 디렉터리 | 디렉터리 생성, 소유권 및 ACL 설정 | `install -d`, `setfacl` | [4](docs/peer-review.md#step-4-디렉터리-접근-권한) |
+| 환경변수·키 파일 | 실행 환경 설정 파일과 실습용 키 파일 배치 | `install` | [4](docs/peer-review.md#step-4-디렉터리-접근-권한), [5](docs/peer-review.md#step-5-환경변수) |
+| Agent | 제공 실행 파일 설치 및 무결성 확인 | `install`, `sha256sum` | [6](docs/peer-review.md#step-6-agent-실행) |
+| `monitor.sh` | 모니터링 스크립트 문법 검사, 설치 및 권한 설정 | `bash -n`, `install` | [7](docs/peer-review.md#step-7-모니터링-스크립트) |
+| 로그 파일 | 빈 운영 로그 생성 및 권한 설정 | `install` | [9](docs/peer-review.md#step-9-로그-기록) |
+| cron | 매분 자동 점검 등록 및 서비스 활성화 | `crontab`, `systemctl` | [10](docs/peer-review.md#step-10-cron) |
+| logrotate | 로그 순환 정책 및 검사 일정 설정 | `install`, `systemctl` | [11](docs/peer-review.md#step-11-logrotate) |
+
+- 기존 Machine은 설정 상태를 점검하고, 차이가 있어도 `--repair`를 붙였을 때만 복구합니다.
+- 환경 구축이 끝나면 cron을 통한 자동 모니터링이 이미 시작된 상태입니다.
+- Agent는 설치만 하며 STEP 6에서 수동으로 실행합니다.
+- SSH 사용자 인증용 공개키 등록은 기본 환경 구축에 포함되지 않습니다.
+- `secret.key`는 외부 API 인증에 쓰는 실제 비밀키가 아니라 과제용 검증 문자열입니다.
+
 Agent 기동, 정상·장애 상태 확인, cron·로그 시연은 [실습 및 동료평가 안내서](docs/peer-review.md)에서 이어서 진행합니다.
 
 ## 1. 전체 시스템 구조
