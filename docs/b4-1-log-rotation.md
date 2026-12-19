@@ -1,5 +1,7 @@
 # B4-1 monitor.log 순환 (작업 12)
 
+> **최종 정책(현재 적용값):** 요구는 "로그 최대 10MB, 최대 10개"입니다. 구현은 logrotate(`/etc/logrotate.d/agent-app`, 원본 [config/etc-logrotate.d-agent-app](../config/etc-logrotate.d-agent-app))로 **`size 9M`(9 MiB = 9,437,184 B 이상이면 순환) · `rotate 9`(활성 1개 + 보관본 `.1`~`.9` = 최대 10개)**입니다. 검사는 `logrotate.timer`가 하루 한 번 합니다. 10MB보다 낮은 9 MiB를 고른 이유는 검사 사이에 늘어나는 양(하루 약 90~105 KB)을 더해도 순환 직전 크기가 약 9.54 MB로 10,000,000 B와 10 MiB 모두보다 작기 때문입니다. 이 문서 본문의 `size 10M`(§2·작업 20의 표)은 작업 12·20 당시 값이고, 9M으로 바꾼 결정은 [작업 21](#작업-21-size-9m로-변경-최종-제출-기준)에 있습니다. 로그가 급증할 때의 운영 대응은 [§8](#8-로그-급증-시-운영-대응)에 있습니다.
+
 > **현재 상태(2026-11-18 기준):** 정책은 작업 21에서 **`size 9M`(=9 MiB=9,437,184 B)·`rotate 9`(활성+순환본 9=최대 10개)** 로 변경됐습니다(관찰된 하루 증가량 기준으로 순환 직전 약 9.54 MB로 추정. 검사 사이에 임계값을 넘을 수 있음). 2026-11-13 당시 **설정 설치 후 `logrotate.timer` 실행 기록은 PENDING**이었으며, **2026-11-14 00:00:01 KST 실행·성공으로 해소**됐습니다(11-17·11-18 실행은 [S10-B 화면](evidence/screenshots/S10-B-logrotate-verification-2026-11-18.png)). 본환경 로그는 9 MiB 미만이라 실제 순환은 일어나지 않았고 이것이 정상입니다([수행 내역서 §2.10](b4-1-final-evidence.md#210-로그-순환-최대-10mb--10개--pass)). 본문 §3~§5의 "PENDING"은 당시 기록입니다. 본문의 `size 10M`/10 MiB 수치는 작업 12·20 당시 기록입니다. 아래 본문의 "fd 9 유지", "`agent-dev`·`agent-test` 차단", "실행당 10줄" 서술은 당시 기록이며 [작업 20](#작업-20-운영-검증과-공식-요구사항-정합성)이 우선합니다.
 
 
@@ -19,7 +21,9 @@
 
 **미검증 위험(이론):** logrotate가 rename한 직후~새 파일을 `create`하기 직전에 `monitor.sh`가 시작되면 그 파일을 스크립트가 먼저 만들 수 있고(소유 `agent-admin`, 그룹 상속, mode 660 — 호환되는 파일) logrotate는 "파일 존재"로 해당 회차의 `create`가 오류가 날 수 있습니다. 로그 데이터는 잃지 않지만 실제로 재현·검증하지는 않았습니다.
 
-## 2. 설정 파일 (적용됨)
+## 2. 설정 파일 (작업 12 당시 · 현재는 `size 9M`)
+
+> 아래 설정과 표의 `size 10M`은 작업 12 당시 값입니다. 현재 적용값은 맨 위 "최종 정책"과 [config/etc-logrotate.d-agent-app](../config/etc-logrotate.d-agent-app)입니다. 나머지 옵션(`su`, `rotate 9`, `create`, `missingok`, `notifempty`, `nocompress`)은 그대로입니다.
 
 - 저장소: [config/etc-logrotate.d-agent-app](../config/etc-logrotate.d-agent-app) → Ubuntu: `/etc/logrotate.d/agent-app` (`root:root`, `0644`, 작업 전 없었음)
 
@@ -128,6 +132,8 @@ orb -m b4-lab systemctl is-active logrotate.timer
 
 ### 1. 정책 검토
 
+> 이 표의 `size 10M`은 작업 20 당시 값입니다. 이 검토 결과에 따라 [작업 21](#작업-21-size-9m로-변경-최종-제출-기준)에서 `size 9M`으로 바꿨습니다.
+
 | 항목 | 값 | 판정 |
 |---|---|---|
 | `size 10M` | logrotate의 `M` = 1024², 즉 **10 MiB = 10,485,760 B** (실측: 10,485,759 B는 미순환, 10,485,760 B 이상 순환, `>=`) | 공식 "10MB"를 MiB로 해석하면 충족. 십진 10 MB(10,000,000 B)로 해석하면 4.9% 큼 → 설정 주석에 `size 9M` 대안 명시 |
@@ -199,3 +205,27 @@ orb -m b4-lab sudo grep agent-app /var/lib/logrotate/status     # 날짜가 2026
 | 실제 `logrotate.service` | 실제 로그 9 MiB → `Result=success`, `.1` sha256 동일, 새 `monitor.log` 0 B → 다음 cron 기록이 공식 형식으로 추가, `660 agent-admin:agent-core` |
 
 **`b4-lab` 적용:** `bootstrap apply --allow-existing`으로 설정 파일 1개만 교체(`CHG logrotate`), 2회차 `changed=0`. 기존 `monitor.log`(2,319줄)는 순환·초기화하지 않았고 소유권·cron·`monitor.sh`는 그대로입니다. 타이머 상태는 §4와 같습니다(설치 후 실행 기록 없음 → PENDING, 다음 예약 2026-11-14 00:00 KST).
+
+## 8. 로그 급증 시 운영 대응
+
+로그가 갑자기 늘어 디스크가 찰 위험이 있으면 확인 → 공간 확보 → 정책 강화 → 감시 순서로 대응합니다. 단기에는 디스크를 지키고, 중기에는 원인과 정책을 고쳐 다시 생기지 않게 합니다.
+
+### 8.1 단기: 지금 디스크가 차고 있을 때
+
+1. 원인 확인: `df -h /`로 남은 공간을, `du -sh /var/log/* | sort -h`와 `ls -lS /var/log/agent-app`으로 커진 파일을 찾습니다.
+2. 증거 보존: 비우기 전에 급증 구간을 따로 복사하거나 압축해 원인 분석용으로 남깁니다.
+3. 공간 확보:
+   - 강제 순환: `sudo logrotate -f /etc/logrotate.d/agent-app`. 현재 파일을 `.1`로 넘기고 가장 오래된 `.9`를 지웁니다.
+   - 보관이 필요 없는 파일 비우기: `truncate -s 0 <파일>`.
+   - `rm`으로 바로 지우지 않습니다. 프로그램이 열어 둔 파일은 지워도 프로그램이 계속 잡고 있어 공간이 돌아오지 않습니다(`lsof +L1`로 확인). `monitor.sh`는 한 줄을 쓸 때만 파일을 열지만, Agent처럼 로그를 계속 열어 두는 프로그램은 다릅니다.
+
+### 8.2 중기: 다시 생기지 않게
+
+- 원인 수정: 로그를 과하게 쓰는 프로세스, 너무 상세한 로그 수준, 반복되는 오류를 고칩니다. `monitor.log`는 실행당 고정 길이 한 줄이라 스스로 급증하지 않으므로, 커졌다면 crontab 중복 등록, cron 출력을 로그로 돌린 설정 변경, 반복 수동 실행을 먼저 의심합니다.
+- 정책 강화: 순환 검사를 하루 한 번에서 매시간으로 바꾸고 `maxsize`로 크기 상한을 걸며, 보관본은 `compress`로 압축합니다.
+- 대상 확대: 지금 설정은 `monitor.log`만 다룹니다. 같은 폴더의 `agent_app.log`(제공 Agent 자체 로그)는 몇 초마다 기록되므로 순환 대상에 넣어야 합니다. 실제 운영에서 급증할 가능성은 이쪽이 더 큽니다.
+
+### 8.3 감시: 일찍 알아채기
+
+- 이미 있는 것: `monitor.sh`의 `DISK_USED > 80%` WARNING.
+- 추가할 것: 로그 파일 크기·증가 속도 경고(예: 1시간에 1MB 이상), 마지막 기록 시각 점검(로그가 멈춰도 알 수 있게), WARNING을 `logger`로 syslog에 남기기. cron 실행은 화면 출력을 버리므로 지금은 자동 실행 중의 WARNING이 기록되지 않습니다.

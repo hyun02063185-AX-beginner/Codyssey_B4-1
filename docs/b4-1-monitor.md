@@ -1,5 +1,7 @@
 # B4-1 monitor.sh 구현 및 1차 검증 (작업 10)
 
+> **운영 판단 보충(2026-12-19):** 경고와 종료 코드를 분리한 운영상 이유, `>`와 `>>`의 차이, LISTEN 주소별 판정 예시는 [§8](#8-운영-판단-보충), 점검 대상이 웹서버(nginx 등)로 바뀔 때의 변경점은 [§9](#9-점검-대상을-웹서버로-바꿀-때)에 있습니다.
+
 > **작업 18 현황(최신):** 제공 Agent는 확보·실행 검증 완료(Boot 5/5, `Agent READY`, 0.0.0.0:15034). `AGENT_PROCESS_PATTERN=^/opt/agent-app/bin/agent-app-linux-x86` 설정으로 Agent 실행 중 `monitor.sh`는 `HEALTHY exit 0`, 중지 시 `exit 1`. `monitor.log`는 **공식 형식 1줄/실행**(`[시각] PID:… CPU:…% MEM:…% DISK_USED:…%`)이며 상세 Health Check는 콘솔에만 출력. 과거 상세 로그(10줄/실행)는 그대로 남아 있어 한 파일에 두 형식이 공존. 아래 본문 중 "Agent NOT FOUND / `AGENT_KEY_PATH` PENDING / 임시 로그 형식"은 당시 기록이며 [Agent 실행 기록](b4-1-agent-runtime.md#작업-18-agent-정상-모니터링공식-로그-형식)이 우선합니다.
 
 > **작업 19 현황(최신):** `agent-admin`은 `/etc/sudoers.d/90-b4-agent-admin-ufw-status`(root:root 0440)로 **정확히 `/usr/sbin/ufw status`만** 비밀번호 없이(`sudo -n`) 실행할 수 있고, `monitor.sh`는 UFW 활성 `OK` / 비활성 `WARNING`(exit 영향 없음) / 권한 거부 `UNKNOWN`을 구분합니다. 이 문서의 "sudo 없음 / UFW UNKNOWN / UFW 비활성 PENDING" 서술은 당시 기록이며 [monitor 기록 작업 19](#작업-19-ufw-상태-점검과-최소-권한)가 우선합니다. `agent-dev`·`agent-test`는 여전히 sudo 없음.
@@ -340,3 +342,71 @@ agent-admin ALL=(root) NOPASSWD: /usr/sbin/ufw status
 `b4-lab`: UFW는 비활성화하지 않음. 적용 후 sudo 권한·거부 시험 동일, `ufw status verbose` 변경 없음, 수동 `monitor.sh`가 `OK FIREWALL`, SSH 20022 응답, `monitor.log`(`660 agent-admin:agent-core`)·cron(1개)·Agent 바이너리(`root:agent-core 750`)·사용자/그룹/ACL 유지, 다음 cron 줄 정상 추가. `check --no-run`은 `ok=13 diff=0`.
 
 PENDING 없음. 남은 후속: 로그 보존 정책 추가 조정.
+
+## 8. 운영 판단 보충
+
+### 8.1 경고만 출력하고 종료 코드를 바꾸지 않는 이유
+
+종료 코드는 "Agent 서비스가 동작하는가"라는 한 가지 질문에만 답합니다. 방화벽 비활성과 자원 임계치 초과(CPU > 20%, MEM > 10%, DISK_USED > 80%)는 서비스가 멈춘 것이 아니라 사람이 확인해야 할 주의 상태라서 `WARNING`만 출력하고 exit 0을 유지합니다.
+
+| 점검 | 비정상일 때 | 종료 코드 | 운영상 이유 |
+|---|---|---|---|
+| 프로세스·포트 | `FAIL` | 1 | 서비스가 실제로 응답하지 못함 |
+| 방화벽 비활성 | `WARNING` | 영향 없음 | Agent는 정상 응답함. 보안 위험이라 사람이 확인 |
+| 자원 임계치 초과 | `WARNING` | 영향 없음 | 장애의 전조일 수 있지만 장애 자체는 아님 |
+| `ufw status` 권한 거부 | `UNKNOWN` | 영향 없음 | 확인하지 못한 것을 장애로 단정하지 않음 |
+
+이것까지 exit 1로 만들면 종료 코드를 보고 경보를 보내는 자동화가 거짓 장애 경보를 내고, 경보가 잦아지면 진짜 장애 경보도 무시되기 쉽습니다. 제공 Agent는 실행 중 CPU 부하 단계와 메모리 사용량을 주기적으로 올렸다 내리므로(실행 로그 `Cycle: 0 -> 256MB/Lv10 -> 0`), 정상 동작 중에도 순간 사용률이 임계치를 넘을 수 있습니다.
+
+한계: cron 실행은 표준 출력을 `/dev/null`로 보내므로 자동 실행 중의 `WARNING`은 어디에도 남지 않습니다. 보완하려면 `WARNING`을 `logger`로 syslog에 남깁니다.
+
+### 8.2 `>`와 `>>`의 차이
+
+`>`는 파일을 비운 뒤 새로 쓰고(덮어쓰기), `>>`는 기존 내용 끝에 이어 씁니다(덧붙이기).
+
+```bash
+echo "A" >  test.log   # 파일 내용: A
+echo "B" >  test.log   # 파일 내용: B       (A가 사라짐)
+echo "C" >> test.log   # 파일 내용: B, C    (끝에 추가)
+```
+
+`monitor.log`에 `>`를 쓰면 마지막 실행 한 줄만 남아 추세를 볼 수 없고 장애 직전 기록도 사라집니다. 그래서 `monitor.sh`는 `>>"$LOG_FILE"`로만 기록하고 파일을 비우는 코드가 없습니다. `>>`는 매번 파일 끝 위치에 쓰므로 동시에 20번 실행해도 20줄이 섞이지 않고 모두 기록됐습니다(§5.2).
+
+### 8.3 LISTEN 주소별 PORT 판정 예시
+
+프로세스가 살아 있어도 포트가 열리지 않거나 잘못된 주소에 열릴 수 있으므로, `ss`가 보여 주는 LISTEN 주소와 소유 PID로 판정합니다.
+
+| `ss -ltnp`의 15034 줄 | 의미 | PORT 판정 |
+|---|---|---|
+| `0.0.0.0:15034` · `users:(("agent-app-linux",pid=<Agent 자식 PID>,…))` | 모든 IPv4 주소에서 Agent가 대기 | `OK` |
+| `0.0.0.0:15034` · 다른 프로그램의 PID | 다른 프로그램이 포트를 점유 | `FAIL` |
+| `0.0.0.0:15034` · 소유 PID가 보이지 않음 | 권한 때문에 소유자 확인 불가 | `PENDING` (exit 1) |
+| `127.0.0.1:15034`만 | 서버 안에서만 접속 가능, 외부 접속 불가 | `FAIL` |
+| `[::]:15034`만 | IPv4 도달 여부 미확인 | `PENDING` (exit 1) |
+| 줄 없음 | 프로세스가 있어도 포트를 열지 못함(시작 실패, 설정 오류) | `FAIL` |
+
+밖에서 시험할 때는 timeout이면 방화벽(UFW가 조용히 버림), refused면 바인딩이나 프로세스 쪽을 먼저 봅니다. Mac 실측에서 허용하지 않은 15035는 timeout, Agent가 꺼진 15034는 refused였습니다.
+
+## 9. 점검 대상을 웹서버로 바꿀 때
+
+점검 대상은 `/etc/default/agent-app`의 값으로 분리돼 있으므로 기본 틀은 그대로 쓰고, 네 가지 기준을 바꿉니다. nginx를 예로 듭니다.
+
+| 핵심 포인트 | 지금 (제공 Agent) | 웹서버 (nginx 예) | 바꿀 곳 |
+|---|---|---|---|
+| 프로세스 | `^/opt/agent-app/bin/agent-app-linux-x86` | `^nginx: master process` | `AGENT_PROCESS_PATTERN` |
+| 포트 | TCP 15034 하나 | TCP 80, 443 | `AGENT_PORT`를 여러 포트를 받도록 확장. LISTEN에 더해 `curl -fsS -o /dev/null http://127.0.0.1/`로 HTTP 응답도 점검 |
+| 로그 | `/var/log/agent-app/` | `/var/log/nginx/access.log`, `error.log` | 디스크·로그 감시 대상 추가. nginx는 로그 파일을 계속 열어 두므로 순환 후 `postrotate`에서 다시 열기 신호(USR1)를 보내야 함 |
+| 임계값 | CPU 20%, MEM 10%, DISK 80% | 트래픽에 따라 정상 수준이 다름 | `MONITOR_CPU_WARN`·`MONITOR_MEM_WARN`·`MONITOR_DISK_WARN`을 평소 측정값 기준으로 다시 정함. 접속 로그가 트래픽만큼 늘어 DISK 기준이 특히 중요 |
+| 방화벽 | 20022, 15034 허용 | 20022, 80, 443 허용 | `ufw allow 80,443/tcp`, 15034 규칙 삭제 |
+
+주의: nginx master는 root로 실행됩니다. agent-admin이 `ss -p`를 실행하면 남의 소켓 소유 PID가 보이지 않아 현재 로직은 PORT를 `PENDING`(exit 1)으로 판정합니다. 해결책은 sudoers에 `ss` 조회 한 줄을 허용하거나, PID 대조 대신 바인딩 주소와 HTTP 응답으로 판정하는 것입니다.
+
+전환 체크리스트:
+
+- [ ] 프로세스 패턴이 새 서비스의 master 프로세스와만 일치하는가
+- [ ] 점검할 포트 목록과 바인딩 주소가 맞는가
+- [ ] 소켓 소유 PID를 점검 계정이 볼 수 있는가
+- [ ] HTTP 응답 점검이 들어갔는가
+- [ ] 임계값을 새 서비스의 평소 사용량 기준으로 다시 정했는가
+- [ ] 방화벽 규칙을 새 포트로 바꾸고 옛 포트를 닫았는가
+- [ ] 새 로그 경로의 순환 정책과 권한을 정했는가

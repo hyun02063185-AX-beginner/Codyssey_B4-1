@@ -52,7 +52,7 @@ B ss -tlnp | grep sshd        # 리스닝을 물어보면 추가로 실행
 2. 리스닝: `ss -tlnp` → `0.0.0.0:20022`, `[::]:20022` LISTEN, 22번 없음
 3. 실제 접속: Mac에서 20022는 연결되고 OpenSSH 배너가 응답, 22는 연결 실패. root에 키를 등록해도 `ROOT LOGIN REFUSED`로 거부
 
-**증거** · [config/sshd-b4-mission.conf](../config/sshd-b4-mission.conf), [11월 13일 회귀 기록](evidence/task21-b4-lab-regression.txt) `## OS/SSH`, [화면 S1](evidence/screenshots/S1-ubuntu-ssh-2026-11-14.png)·[TCP 연결 시험](evidence/screenshots/S1-S2-tcp-connect-2026-11-14.png)
+**증거** · [SSH·방화벽 문서 §1](b4-1-ssh-firewall.md#1-ssh-포트-20022와-root-원격-로그인-차단)(`ss -tulnp` 원문), [config/sshd-b4-mission.conf](../config/sshd-b4-mission.conf), [11월 13일 회귀 기록](evidence/task21-b4-lab-regression.txt) `## OS/SSH`, [화면 S1](evidence/screenshots/S1-ubuntu-ssh-2026-11-14.png)·[TCP 연결 시험](evidence/screenshots/S1-S2-tcp-connect-2026-11-14.png)
 
 <a id="q1-2"></a>
 
@@ -316,6 +316,8 @@ $ B crontab -u agent-admin -l
 | `PermitRootLogin no` | 어느 서버에나 있는 계정 이름 root를 노린 대입 공격 | 공격자가 계정 이름까지 맞혀야 합니다. 뚫려도 일반 계정 권한에서 멈추고, sudo를 거치므로 누가 무엇을 했는지 기록이 남습니다 | 일반 계정 비밀번호가 약하면 여전히 위험합니다 |
 
 그래서 이 두 설정은 출발점이고 방화벽([1-2](#q1-2))과 최소 권한 계정([3-2](#q3-2))이 함께 있어야 합니다. 다음 단계로는 키 인증만 허용(`PasswordAuthentication no`), 대입 시도 차단(fail2ban), 접속 가능 계정 제한(`AllowUsers`)이 있습니다. 이번 미션 범위에서는 적용하지 않았습니다.
+
+**증거** · [SSH·방화벽 문서 §3 위협 모델](b4-1-ssh-firewall.md#3-위협-모델-포트-변경과-root-차단이-막는-것)
 
 <a id="q3-2"></a>
 

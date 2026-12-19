@@ -50,7 +50,7 @@
 | 적용값 | `/etc/ssh/sshd_config.d/10-b4-mission.conf` ([config/sshd-b4-mission.conf](../config/sshd-b4-mission.conf)): `Port 20022`, `PermitRootLogin no`. `ssh.service` 상시 실행, `ssh.socket` 비활성 |
 | 명령 | `B sshd -T \| grep -E '^(port\|permitrootlogin) '` / `B ss -tlnp \| grep sshd` / Mac: `ssh -p 20022 <계정>@<Machine IP>` |
 | 결과 | `port 20022`, `permitrootlogin no`; LISTEN `0.0.0.0:20022`, `[::]:20022`(22 없음); `ssh.service` active, `ssh.socket` disabled; Mac에서 `SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20` 응답 |
-| 증빙 위치 | [evidence/task21-b4-lab-regression.txt](evidence/task21-b4-lab-regression.txt) `## OS/SSH`, [orbstack-environment.md §10](orbstack-environment.md) |
+| 증빙 위치 | [b4-1-ssh-firewall.md §1](b4-1-ssh-firewall.md#1-ssh-포트-20022와-root-원격-로그인-차단)(`ss -tulnp`·`sshd -T` 출력 원문, 2026-12-19), [evidence/task21-b4-lab-regression.txt](evidence/task21-b4-lab-regression.txt) `## OS/SSH`, [orbstack-environment.md §10](orbstack-environment.md) |
 
 ### 2.2 UFW — PASS
 
@@ -60,7 +60,7 @@
 | 적용값 | `deny incoming / allow outgoing`, `allow 20022/tcp`(SSH), `allow 15034/tcp`(Agent), `ufw.service` enabled |
 | 명령 | `B ufw status verbose` / Mac: 20022·22·15034·15035 TCP 연결 시도(§4 E4) |
 | 결과 | `Status: active`, `Default: deny (incoming), allow (outgoing)`, 허용 규칙 4줄(v4·v6 각 20022, 15034). Mac→Machine: 20022 열림, 22 timeout, 15035 timeout(UFW drop), 15034는 Agent 중지 시 refused(방화벽 통과·리스너 없음)·실행 시 열림 |
-| 증빙 위치 | 회귀 파일 `## UFW`, [orbstack-environment.md §11](orbstack-environment.md) |
+| 증빙 위치 | [b4-1-ssh-firewall.md §2](b4-1-ssh-firewall.md#2-방화벽-ufw-기본-차단과-허용-포트)(`ufw status verbose` 원문, 2026-12-19), 회귀 파일 `## UFW`, [orbstack-environment.md §11](orbstack-environment.md) |
 
 ### 2.3 사용자·그룹·ACL — PASS (요구 3·4)
 
